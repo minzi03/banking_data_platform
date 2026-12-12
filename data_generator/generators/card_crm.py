@@ -1,49 +1,96 @@
+"""Card & CRM Generator — 3 tables.
+
+Generates realistic data for: card, card_txn, crm_interaction.
+"""
+
 from __future__ import annotations
-"""
-Card & CRM Generator — 3 tables
-Generates realistic data for: card, card_txn, crm_interaction
-"""
 
 import random
 from datetime import datetime, timedelta
+
 from .amounts import amount_sampler
 from .timeline import business_to_utc, shift
 
-
 MERCHANT_NAMES = [
-    "VinMart", "Circle K", "Highlands Coffee", "The Coffee House",
-    "Shopee", "Lazada", "Tiki", "Grab", "Be Group",
-    "VietJet Air", "Bamboo Airways", "Vietnam Airlines",
-    "PTI Insurance", "Prudential Vietnam", "Manulife",
-    "FPT Shop", "Thế Giới Di Động", "CellphoneS",
-    "VinFast", "Toyota Vietnam", "Honda Vietnam",
-    "McDonald's", "KFC", "Pizza Hut", "Subway",
-    "CGV Cinema", "Galaxy Cinema", "Lotteria",
-    "Vinmec Hospital", "FPT Hospital", "BV Mat Trung Uong",
-    "Dien May Xanh", "PNJ", "Nike Store", "Adidas Store",
-    "Nha Sach Fahasa", "Song Hong Books",
+    "VinMart",
+    "Circle K",
+    "Highlands Coffee",
+    "The Coffee House",
+    "Shopee",
+    "Lazada",
+    "Tiki",
+    "Grab",
+    "Be Group",
+    "VietJet Air",
+    "Bamboo Airways",
+    "Vietnam Airlines",
+    "PTI Insurance",
+    "Prudential Vietnam",
+    "Manulife",
+    "FPT Shop",
+    "Thế Giới Di Động",
+    "CellphoneS",
+    "VinFast",
+    "Toyota Vietnam",
+    "Honda Vietnam",
+    "McDonald's",
+    "KFC",
+    "Pizza Hut",
+    "Subway",
+    "CGV Cinema",
+    "Galaxy Cinema",
+    "Lotteria",
+    "Vinmec Hospital",
+    "FPT Hospital",
+    "BV Mat Trung Uong",
+    "Dien May Xanh",
+    "PNJ",
+    "Nike Store",
+    "Adidas Store",
+    "Nha Sach Fahasa",
+    "Song Hong Books",
 ]
 SUBJECTS_COMPLAINT = [
-    "Wrong charge", "Failed transaction", "Card blocked unexpectedly",
-    " Unauthorized transaction", "Fee dispute", "Statement error",
-    "Late payment penalty dispute", "Interest rate discrepancy",
+    "Wrong charge",
+    "Failed transaction",
+    "Card blocked unexpectedly",
+    " Unauthorized transaction",
+    "Fee dispute",
+    "Statement error",
+    "Late payment penalty dispute",
+    "Interest rate discrepancy",
 ]
 SUBJECTS_INQUIRY = [
-    "Balance inquiry", "Statement request", "Card limit increase",
-    "Interest rate question", "Account opening", "Card replacement",
-    "PIN reset", "Foreign transaction fee",
+    "Balance inquiry",
+    "Statement request",
+    "Card limit increase",
+    "Interest rate question",
+    "Account opening",
+    "Card replacement",
+    "PIN reset",
+    "Foreign transaction fee",
 ]
 SUBJECTS_CAMPAIGN = [
-    "Credit card promotion", "Savings rate offer", "Loan pre-approval",
-    "Insurance bundle", "Reward points campaign", "Referral bonus",
+    "Credit card promotion",
+    "Savings rate offer",
+    "Loan pre-approval",
+    "Insurance bundle",
+    "Reward points campaign",
+    "Referral bonus",
 ]
 SUBJECTS_CROSS_SELL = [
-    "Credit card offer", "Personal loan offer", "Insurance product",
-    "Investment fund", "Premium account upgrade",
+    "Credit card offer",
+    "Personal loan offer",
+    "Insurance product",
+    "Investment fund",
+    "Premium account upgrade",
 ]
 SUBJECTS_RETENTION = [
-    "Win-back call", "Churn prevention", "Loyalty reward",
-    "Account closure survey", "Service recovery",
+    "Win-back call",
+    "Churn prevention",
+    "Loyalty reward",
+    "Account closure survey",
+    "Service recovery",
 ]
 
 # merchant_category của card_txn → MCC. Mọi mã phải có trong mcc_code.codes của
@@ -118,8 +165,9 @@ def decline_reason(status: str, entry_mode: str) -> str | None:
     return _weighted(DECLINE_REASON_WEIGHTS[entry_mode]) if status == "FAILED" else None
 
 
-def generate_cards(count: int, config: dict, customer_ids: list[int],
-                   account_ids: list[int], product_codes: list[str]) -> list[tuple]:
+def generate_cards(
+    count: int, config: dict, customer_ids: list[int], account_ids: list[int], product_codes: list[str]
+) -> list[tuple]:
     """Generate card data."""
     rows = []
     type_dist = config.get("type_distribution", {"DEBIT": 0.55, "CREDIT": 0.40, "PREPAID": 0.05})
@@ -168,29 +216,30 @@ def generate_cards(count: int, config: dict, customer_ids: list[int],
         if card_type == "DEBIT":
             acct_id = random.choice(account_ids)
 
-        product = random.choice(card_products) if card_products else (
-            "CRD004" if card_type == "DEBIT" else "CRD001"
-        )
+        product = random.choice(card_products) if card_products else ("CRD004" if card_type == "DEBIT" else "CRD001")
 
-        rows.append((
-            i,
-            masked,
-            cust_id,
-            acct_id,
-            product,
-            card_type,
-            brand,
-            credit_limit,
-            issue_date,
-            expiry_date,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                masked,
+                cust_id,
+                acct_id,
+                product,
+                card_type,
+                brand,
+                credit_limit,
+                issue_date,
+                expiry_date,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_card_txn(count: int, config: dict, card_data: list[tuple],
-                      mcc_codes: list[str] | None = None, start_id: int = 1) -> list[tuple]:
+def generate_card_txn(
+    count: int, config: dict, card_data: list[tuple], mcc_codes: list[str] | None = None, start_id: int = 1
+) -> list[tuple]:
     """
     Generate card transaction data with merchant details.
 
@@ -200,15 +249,16 @@ def generate_card_txn(count: int, config: dict, card_data: list[tuple],
     Enhanced with: processing_time_ms, reference_number, mcc_code FK
     """
     rows = []
-    type_dist = config.get("type_distribution", {"PURCHASE": 0.70, "CASH_ADVANCE": 0.15, "REFUND": 0.10, "REVERSAL": 0.05})
+    type_dist = config.get(
+        "type_distribution", {"PURCHASE": 0.70, "CASH_ADVANCE": 0.15, "REFUND": 0.10, "REVERSAL": 0.05}
+    )
     channel_dist = config.get("channel_distribution", {"POS": 0.45, "ECOM": 0.40, "ATM": 0.15})
     status_dist = config.get("status_distribution", {"SUCCESS": 0.90, "FAILED": 0.07, "PENDING": 0.03})
     amount_range = config.get("amount_range", [50000, 50000000])
     # Chi tiêu thẻ lệch phải: nhiều giao dịch nhỏ, ít giao dịch lớn.
     sample_amount = amount_sampler(
         config,
-        {"median": 500_000, "p99": 20_000_000,
-         "min": amount_range[0], "max": amount_range[1]},
+        {"median": 500_000, "p99": 20_000_000, "min": amount_range[0], "max": amount_range[1]},
     )
     merchant_cats = config.get("merchant_categories", ["GROCERY", "RESTAURANT", "TRAVEL", "ECOM"])
 
@@ -257,26 +307,28 @@ def generate_card_txn(count: int, config: dict, card_data: list[tuple],
         ref_number = f"CDN{i:010d}"
         entry_mode = card_entry_mode(channel)
 
-        rows.append((
-            i,
-            card_id,
-            cust_id,
-            txn_date,
-            amount,
-            txn_type,
-            "VND",
-            merchant,
-            merchant_cat,
-            mcc,
-            channel,
-            status,
-            entry_mode,
-            decline_reason(status, entry_mode),
-            proc_time,
-            ref_number,
-            txn_date,  # created_ts
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                card_id,
+                cust_id,
+                txn_date,
+                amount,
+                txn_type,
+                "VND",
+                merchant,
+                merchant_cat,
+                mcc,
+                channel,
+                status,
+                entry_mode,
+                decline_reason(status, entry_mode),
+                proc_time,
+                ref_number,
+                txn_date,  # created_ts
+                datetime.now(),
+            )
+        )
 
         if i % 100000 == 0:
             print(f"    ... {i:,}/{count:,} card transactions generated")
@@ -327,24 +379,27 @@ def generate_crm_interactions(count: int, config: dict, customer_ids: list[int])
 
         interaction_date = _random_datetime(shift("2024-08-01"), shift("2026-08-01"))
 
-        rows.append((
-            i,
-            cust_id,
-            interaction_date,
-            channel,
-            direction,
-            subject,
-            category,
-            status,
-            assigned,
-            satisfaction,
-            interaction_date,  # created_ts
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                cust_id,
+                interaction_date,
+                channel,
+                direction,
+                subject,
+                category,
+                status,
+                assigned,
+                satisfaction,
+                interaction_date,  # created_ts
+                datetime.now(),
+            )
+        )
     return rows
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
+
 
 def _random_date(start_str: str, end_str: str) -> str:
     start = datetime.strptime(start_str, "%Y-%m-%d")
@@ -394,13 +449,30 @@ def _random_datetime_seasonal(start_str: str, end_str: str) -> datetime:
 
     # Hour peaks (giờ VN): 9-11am and 7-9pm for card spending
     hour_weights = {
-        0: 0.01, 1: 0.005, 2: 0.005, 3: 0.005, 4: 0.005, 5: 0.01,
-        6: 0.02, 7: 0.04, 8: 0.08,
-        9: 0.12, 10: 0.14, 11: 0.10,
-        12: 0.06, 13: 0.05, 14: 0.06, 15: 0.05, 16: 0.04,
-        17: 0.03, 18: 0.04,
-        19: 0.06, 20: 0.05, 21: 0.03,
-        22: 0.01, 23: 0.005,
+        0: 0.01,
+        1: 0.005,
+        2: 0.005,
+        3: 0.005,
+        4: 0.005,
+        5: 0.01,
+        6: 0.02,
+        7: 0.04,
+        8: 0.08,
+        9: 0.12,
+        10: 0.14,
+        11: 0.10,
+        12: 0.06,
+        13: 0.05,
+        14: 0.06,
+        15: 0.05,
+        16: 0.04,
+        17: 0.03,
+        18: 0.04,
+        19: 0.06,
+        20: 0.05,
+        21: 0.03,
+        22: 0.01,
+        23: 0.005,
     }
     hours = list(hour_weights.keys())
     h_weights = list(hour_weights.values())

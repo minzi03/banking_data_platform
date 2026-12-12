@@ -1,11 +1,11 @@
 """
-Silver layer DAG — tổng hợp 13 bảng silver (8 dims + 5 facts).
+Silver layer DAG — tổng hợp 18 bảng silver (12 dims + 6 facts).
 
 Luồng thực thi:
   1. dag_start ghi cờ R
   2. Kiểm tra 3 bronze DAGs đã hoàn thành (theo dag_id)
-  3. Chạy song song 8 dim jobs (SCD1 + SCD2)
-  4. Sau khi dims xong, chạy song parallel 5 fact jobs
+  3. Chạy song song 12 dim jobs (SCD1 + SCD2)
+  4. Sau khi dims xong, chạy song song 6 fact jobs
   5. dag_end ghi cờ S
 """
 
@@ -14,22 +14,22 @@ from pathlib import Path
 
 import pendulum
 import yaml
+from cob_dt import BACKFILL_FROM_ARG, COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.utils.task_group import TaskGroup
 
-from etl_flag import make_start_flag_task, make_end_flag_task, upstream_success_sql
-from cob_dt import BACKFILL_FROM_ARG, COB_DT
-
 # ─── Constants ────────────────────────────────────────────────────────────────
-DAG_ID           = "silver_all_dag"
-DATA_COB_DT      = COB_DT  # xem airflow/plugins/cob_dt.py
+DAG_ID = "silver_all_dag"
+DATA_COB_DT = COB_DT  # xem airflow/plugins/cob_dt.py
 POSTGRES_CONN_ID = "postgres-etl"
-SILVER_BASE      = "/opt/project/code_etl/silver"
-SILVER_BASE_JOB  = f"{SILVER_BASE}/base_job"
+SILVER_BASE = "/opt/project/code_etl/silver"
+SILVER_BASE_JOB = f"{SILVER_BASE}/base_job"
 # Đọc config lúc parse theo đường dẫn repo (trong container cũng là /opt/project).
-LOCAL_SILVER     = Path(__file__).resolve().parents[3] / "code_etl" / "silver"
+LOCAL_SILVER = Path(__file__).resolve().parents[3] / "code_etl" / "silver"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
@@ -44,27 +44,28 @@ DEFAULT_ARGS = {
 
 # (table_name, job_script, config_file)
 DIM_JOBS = [
-    ("dim_branch",   "scd_type2.py", "dims/dim_branch.yml"),
-    ("dim_product",  "scd_type2.py", "dims/dim_product.yml"),
-    ("dim_card",     "scd_type1.py", "dims/dim_card.yml"),
+    ("dim_branch", "scd_type2.py", "dims/dim_branch.yml"),
+    ("dim_product", "scd_type2.py", "dims/dim_product.yml"),
+    ("dim_card", "scd_type1.py", "dims/dim_card.yml"),
     ("dim_employee", "scd_type1.py", "dims/dim_employee.yml"),
-    ("dim_device",   "scd_type1.py", "dims/dim_device.yml"),
+    ("dim_device", "scd_type1.py", "dims/dim_device.yml"),
     ("dim_location", "scd_type1.py", "dims/dim_location.yml"),
     ("dim_customer", "scd_type2.py", "dims/dim_customer.yml"),
-    ("dim_account",  "scd_type2.py", "dims/dim_account.yml"),
+    ("dim_account", "scd_type2.py", "dims/dim_account.yml"),
     ("dim_merchant", "scd_type2.py", "dims/dim_merchant.yml"),
-    ("dim_deposit",  "scd_type1.py", "dims/dim_deposit.yml"),
-    ("dim_loan",     "scd_type1.py", "dims/dim_loan.yml"),
+    ("dim_store", "scd_type2.py", "dims/dim_store.yml"),
+    ("dim_deposit", "scd_type1.py", "dims/dim_deposit.yml"),
+    ("dim_loan", "scd_type1.py", "dims/dim_loan.yml"),
 ]
 
 # (table_name, job_script, config_file)
 FACT_JOBS = [
-    ("fact_txn_account",          "fact_txn.py", "facts/fact_txn_account.yml"),
-    ("fact_card_txn",             "fact_txn.py", "facts/fact_card_txn.yml"),
-    ("fact_crm_interaction",      "fact_txn.py", "facts/fact_crm_interaction.yml"),
-    ("fact_online_transaction",   "fact_txn.py", "facts/fact_online_transaction.yml"),
-    ("fact_support_ticket",       "fact_txn.py", "facts/fact_support_ticket.yml"),
-    ("fact_loan_payment",         "fact_txn.py", "facts/fact_loan_payment.yml"),
+    ("fact_txn_account", "fact_txn.py", "facts/fact_txn_account.yml"),
+    ("fact_card_txn", "fact_txn.py", "facts/fact_card_txn.yml"),
+    ("fact_crm_interaction", "fact_txn.py", "facts/fact_crm_interaction.yml"),
+    ("fact_online_transaction", "fact_txn.py", "facts/fact_online_transaction.yml"),
+    ("fact_support_ticket", "fact_txn.py", "facts/fact_support_ticket.yml"),
+    ("fact_loan_payment", "fact_txn.py", "facts/fact_loan_payment.yml"),
 ]
 
 # Bronze DAG IDs cần check

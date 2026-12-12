@@ -20,9 +20,11 @@ kafka:
   max_offsets_per_trigger: 100000
 
 # Event time + chống trùng: producer có thể gửi lại khi retry (acks=all,
-# retries=3), nên dedup theo transaction_id là bắt buộc để không nhân đôi
+# retries=3), nên dedup theo nội dung sự kiện là bắt buộc để không nhân đôi
 # doanh thu trên dashboard.
 dedup:
+  # Giữ lại các phiên bản khác nhau của cùng một giao dịch.
+  fingerprint_payload: true
   watermark_delay: "10 minutes"
   keys:
     - transaction_id

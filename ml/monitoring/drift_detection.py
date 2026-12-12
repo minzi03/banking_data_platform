@@ -14,11 +14,10 @@ Usage:
     python drift_detection.py --baseline cob_dt=2025-01-01 --current cob_dt=2025-06-30
 """
 
-import os
-import logging
 import argparse
+import logging
+import os
 from datetime import datetime
-from typing import Dict
 
 import mlflow
 import numpy as np
@@ -54,9 +53,10 @@ def trino_auth_kwargs(user: str) -> dict:
         "verify": os.environ.get("TRINO_CA_CERT") or True,
     }
 
+
 # Drift thresholds
 PSI_THRESHOLD = 0.2  # Population Stability Index
-KS_THRESHOLD = 0.1   # Kolmogorov-Smirnov statistic
+KS_THRESHOLD = 0.1  # Kolmogorov-Smirnov statistic
 MEAN_SHIFT_THRESHOLD = 0.1  # 10% mean shift
 
 
@@ -126,7 +126,7 @@ def calculate_ks_statistic(baseline: np.ndarray, current: np.ndarray) -> float:
     return float(statistic)
 
 
-def detect_drift(baseline_df: pd.DataFrame, current_df: pd.DataFrame) -> Dict:
+def detect_drift(baseline_df: pd.DataFrame, current_df: pd.DataFrame) -> dict:
     """Detect drift between baseline and current data."""
     results = {
         "timestamp": datetime.now().isoformat(),
@@ -165,11 +165,7 @@ def detect_drift(baseline_df: pd.DataFrame, current_df: pd.DataFrame) -> Dict:
         }
 
         # Check for drift
-        drift_detected = (
-            psi > PSI_THRESHOLD or
-            ks > KS_THRESHOLD or
-            mean_shift > MEAN_SHIFT_THRESHOLD
-        )
+        drift_detected = psi > PSI_THRESHOLD or ks > KS_THRESHOLD or mean_shift > MEAN_SHIFT_THRESHOLD
 
         feature_result["drift_detected"] = drift_detected
         results["features"][col] = feature_result
@@ -181,7 +177,7 @@ def detect_drift(baseline_df: pd.DataFrame, current_df: pd.DataFrame) -> Dict:
     return results
 
 
-def log_drift_results(drift_results: Dict, cob_dt: str):
+def log_drift_results(drift_results: dict, cob_dt: str):
     """Log drift detection results to MLflow."""
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment("model_monitoring")
@@ -207,7 +203,7 @@ def log_drift_results(drift_results: Dict, cob_dt: str):
         logger.info("Drift detection logged to MLflow run: %s", run_id)
 
 
-def print_drift_report(drift_results: Dict):
+def print_drift_report(drift_results: dict):
     """Print human-readable drift report."""
     logger.info("=" * 70)
     logger.info(" DRIFT DETECTION REPORT")
@@ -233,8 +229,11 @@ def print_drift_report(drift_results: Dict):
         status = "⚠️ DRIFT" if metrics["drift_detected"] else "✅ OK"
         logger.info(
             " %-30s %8.4f %8.4f %8.4f %10s",
-            feature, metrics["psi"], metrics["ks_statistic"],
-            metrics["mean_shift"], status,
+            feature,
+            metrics["psi"],
+            metrics["ks_statistic"],
+            metrics["mean_shift"],
+            status,
         )
 
     logger.info("=" * 70)

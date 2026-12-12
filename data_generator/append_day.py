@@ -69,7 +69,7 @@ def main() -> None:
     parser.add_argument("--day", required=True, help="Ngày nghiệp vụ cần thêm (YYYY-MM-DD)")
     parser.add_argument("--lag-days", type=int, default=7, help="Sao chép từ ngày day - lag (mặc định 7)")
     parser.add_argument("--host", default=os.environ.get("POSTGRES_HOST", "postgres"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("POSTGRES_PORT", 5432)))
+    parser.add_argument("--port", type=int, default=os.environ.get("POSTGRES_PORT", "5432"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     day = date.fromisoformat(args.day)

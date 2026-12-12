@@ -50,6 +50,11 @@ class TestDedupConfigContract:
                 problems.append(f"{name}: {issue}")
         assert not problems, "dedup cấu hình sai:\n  " + "\n  ".join(problems)
 
+    @pytest.mark.parametrize("config", ["cdc_online_transaction", "cdc_qr_payment", "td22_cdc_config"])
+    def test_dedup_preserves_versions(self, config):
+        cfg = yaml.safe_load((CDC_CONFIG_DIR / f"{config}.yml").read_text(encoding="utf-8"))
+        assert cfg["dedup"]["fingerprint_payload"] is True
+
     def test_transaction_topics_enable_dedup(self):
         """
         Topic giao dịch PHẢI bật dedup: Debezium at-least-once + Bronze append-only
@@ -172,6 +177,19 @@ class TestWatermarkAndDedupBehaviour:
             encoding="utf-8",
         )
         return spark.readStream.schema("value STRING").json(str(src))
+
+    def test_replay_preserves_updates_and_delete(self, env, tmp_path):
+        import json
+
+        spark, mod = env
+        events = [
+            {"payload": {"transaction_id": "1", "__ts_ms": 1700000000000, "__op": op, "status": status}}
+            for op, status in [("c", "NEW"), ("u", "PAID"), ("u", "REFUNDED"), ("d", "REFUNDED")]
+        ]
+        stream = self._stream_from_payloads(spark, events + events, tmp_path, "versions")
+        cfg = _cdc_configs()["cdc_online_transaction.yml"]["dedup"]
+        rows = self._run_stream(spark, mod.apply_watermark_and_dedup(stream, cfg), tmp_path, "versions")
+        assert sorted(row.value for row in rows) == sorted(map(json.dumps, events))
 
     def test_duplicate_keys_are_dropped(self, env, tmp_path):
         spark, mod = env

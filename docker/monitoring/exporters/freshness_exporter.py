@@ -11,13 +11,13 @@ Metrics:
     exporter_up                                          — 1 if Trino is reachable
 """
 
+import base64
 import http.server
 import json
-import urllib.request
-import base64
 import os
 import ssl
 import time
+import urllib.request
 
 TRINO_HOST = os.getenv("TRINO_HOST", "trino")
 TRINO_PORT = os.getenv("TRINO_PORT", "8080")
@@ -34,6 +34,8 @@ def _auth_headers() -> dict:
         token = base64.b64encode(f"{TRINO_USER}:{TRINO_PASSWORD}".encode()).decode()
         headers["Authorization"] = f"Basic {token}"
     return headers
+
+
 # Catalog PHÍA TRINO là `iceberg` (ADR-0002). `lakehouse` là tên phía Spark —
 # bản trước dùng nó, mọi truy vấn fail "Catalog 'lakehouse' not found", nên
 # cdc_freshness_seconds chưa từng được xuất và alert của nó không thể kích hoạt.
@@ -94,7 +96,7 @@ def query_trino(sql: str) -> list:
             error_msg = result.get("error", {}).get("message", "unknown")
             raise Exception(f"Trino FAILED: {error_msg}")
 
-        return [dict(zip(columns, row)) for row in rows_data]
+        return [dict(zip(columns, row, strict=True)) for row in rows_data]
     except Exception as e:
         print(f"Trino query error: {e}")
         return []

@@ -6,19 +6,19 @@ sandbox.dim_customer_masked và sandbox.mart_customer_360_masked.
 
 from datetime import timedelta
 
+import pendulum
+from cob_dt import COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+
 from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.bash import BashOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
-import pendulum
 
-from etl_flag import make_start_flag_task, make_end_flag_task, upstream_success_sql
-from cob_dt import COB_DT
-
-DAG_ID              = "ops_pii_masking_daily_dag"
-APPLICATION_PATH    = "/opt/project/code_etl/shared/ops/pii_masking.py"
+DAG_ID = "ops_pii_masking_daily_dag"
+APPLICATION_PATH = "/opt/project/code_etl/shared/ops/pii_masking.py"
 POSTGRES_ETL_CONN_ID = "postgres-etl"
-PII_SALT_VARIABLE   = "pii_hash_salt"
+PII_SALT_VARIABLE = "pii_hash_salt"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",

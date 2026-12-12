@@ -1,14 +1,13 @@
-"""
-from __future__ import annotations
-AML (Anti-Money Laundering) Data Generator
+"""AML (Anti-Money Laundering) Data Generator.
+
 Generates realistic AML rules, alerts, and customer risk profiles.
 """
 
+from __future__ import annotations
+
 import json
 import random
-import random
 from datetime import datetime, timedelta
-from typing import List, Tuple
 
 # ── AML Rules ───────────────────────────────────────────────────────────────
 AML_RULES = [
@@ -43,7 +42,6 @@ AML_RULES = [
         "severity": "HIGH",
         "regulatory_ref": "TT 35/2019/TT-NHNN",
     },
-
     # AMOUNT rules
     {
         "rule_name": "Large Cash Transaction",
@@ -75,7 +73,6 @@ AML_RULES = [
         "severity": "HIGH",
         "regulatory_ref": "TT 19/2014/TT-NHNN",
     },
-
     # STRUCTURING rules
     {
         "rule_name": "Structuring Detection",
@@ -97,7 +94,6 @@ AML_RULES = [
         "severity": "CRITICAL",
         "regulatory_ref": "Nghị định 11/2023/NĐ-CP",
     },
-
     # GEOGRAPHIC rules
     {
         "rule_name": "High Risk Country Transfer",
@@ -119,7 +115,6 @@ AML_RULES = [
         "severity": "MEDIUM",
         "regulatory_ref": "TT 35/2019/TT-NHNN",
     },
-
     # PATTERN rules
     {
         "rule_name": "Round Amount Pattern",
@@ -151,7 +146,6 @@ AML_RULES = [
         "severity": "LOW",
         "regulatory_ref": "Internal Policy",
     },
-
     # PEPS rules
     {
         "rule_name": "PEPS Transaction Monitoring",
@@ -192,6 +186,7 @@ FRAUD_DESCRIPTIONS = [
     "Night time anomaly — 3 large transfers between 2-4 AM",
 ]
 
+
 # ── Evidence Templates ──────────────────────────────────────────────────────
 def _generate_evidence(alert_type: str, txn_amount: float) -> dict:
     """Generate realistic evidence JSON for alert."""
@@ -209,8 +204,7 @@ def _generate_evidence(alert_type: str, txn_amount: float) -> dict:
     elif alert_type == "STRUCTURING_DETECTED":
         evidence["related_transactions"] = random.randint(3, 8)
         evidence["individual_amounts"] = [
-            round(random.uniform(400000000, 499000000), 2)
-            for _ in range(random.randint(3, 5))
+            round(random.uniform(400000000, 499000000), 2) for _ in range(random.randint(3, 5))
         ]
 
     elif alert_type == "GEOGRAPHIC_ANOMALY":
@@ -220,34 +214,34 @@ def _generate_evidence(alert_type: str, txn_amount: float) -> dict:
         evidence["time_since_last_txn_hours"] = random.randint(1, 6)
 
     elif alert_type == "UNUSUAL_PATTERN":
-        evidence["pattern_type"] = random.choice([
-            "round_amount", "dormant_activation", "night_time"
-        ])
+        evidence["pattern_type"] = random.choice(["round_amount", "dormant_activation", "night_time"])
         evidence["confidence_score"] = round(random.uniform(0.7, 0.95), 2)
 
     return evidence
 
 
-def generate_aml_rules() -> List[Tuple]:
+def generate_aml_rules() -> list[tuple]:
     """Generate AML detection rules."""
     rules = []
     for i, rule in enumerate(AML_RULES, 1):
-        rules.append((
-            i,  # rule_id
-            rule["rule_name"],
-            rule["rule_code"],
-            rule["rule_type"],
-            rule["description"],
-            rule["threshold"],
-            "VND",
-            rule["window_hours"],
-            rule["severity"],
-            1,  # is_active
-            rule["regulatory_ref"],
-            "SYSTEM",
-            datetime.now(),
-            datetime.now(),
-        ))
+        rules.append(
+            (
+                i,  # rule_id
+                rule["rule_name"],
+                rule["rule_code"],
+                rule["rule_type"],
+                rule["description"],
+                rule["threshold"],
+                "VND",
+                rule["window_hours"],
+                rule["severity"],
+                1,  # is_active
+                rule["regulatory_ref"],
+                "SYSTEM",
+                datetime.now(),
+                datetime.now(),
+            )
+        )
     return rules
 
 
@@ -256,7 +250,7 @@ def generate_aml_alerts(
     max_customer_id: int = 10000,
     max_txn_id: int = 1200000,
     max_employee_id: int = 1800,
-) -> List[Tuple]:
+) -> list[tuple]:
     """Generate realistic AML alerts."""
     alerts = []
     statuses = ["OPEN", "IN_REVIEW", "ESCALATED", "STR_FALSE_POSITIVE", "STR_FILED", "CLOSED"]
@@ -315,49 +309,57 @@ def generate_aml_alerts(
         sar_filed = 1 if status == "STR_FILED" else 0
         sar_reference = f"SAR-{alert_date.strftime('%Y')}-{random.randint(1000, 9999)}" if sar_filed else None
 
-        alerts.append((
-            i,  # alert_id
-            alert_number,
-            rule_id,
-            random.randint(1, max_txn_id),  # transaction_id (nullable in DDL)
-            None,  # card_txn_id
-            random.randint(1, max_customer_id),  # customer_id
-            None,  # account_id
-            alert_type,
-            risk_score,
-            risk_category,
-            random.choice(FRAUD_DESCRIPTIONS),
-            # evidence_json là cột JSONB: phải serialize dict -> JSON string,
-            # nếu không psycopg2 sẽ cố bind dict như text và Postgres báo
-            # "invalid input syntax for type json".
-            json.dumps(_generate_evidence(alert_type, txn_amount)),
-            txn_amount,
-            txn_date,
-            random.choice(["BRANCH", "ATM", "INTERNET_BANKING", "MOBILE_BANKING"]),
-            status,
-            random.randint(1, max_employee_id) if status != "OPEN" else None,  # analyst_id
-            priority,
-            alert_date + timedelta(days=random.randint(3, 14)),  # due_date
-            None,  # notes
-            ctr_required,
-            sar_filed,
-            sar_reference,
-            alert_date,
-            alert_date,
-            resolved_at,
-        ))
+        alerts.append(
+            (
+                i,  # alert_id
+                alert_number,
+                rule_id,
+                random.randint(1, max_txn_id),  # transaction_id (nullable in DDL)
+                None,  # card_txn_id
+                random.randint(1, max_customer_id),  # customer_id
+                None,  # account_id
+                alert_type,
+                risk_score,
+                risk_category,
+                random.choice(FRAUD_DESCRIPTIONS),
+                # evidence_json là cột JSONB: phải serialize dict -> JSON string,
+                # nếu không psycopg2 sẽ cố bind dict như text và Postgres báo
+                # "invalid input syntax for type json".
+                json.dumps(_generate_evidence(alert_type, txn_amount)),
+                txn_amount,
+                txn_date,
+                random.choice(["BRANCH", "ATM", "INTERNET_BANKING", "MOBILE_BANKING"]),
+                status,
+                random.randint(1, max_employee_id) if status != "OPEN" else None,  # analyst_id
+                priority,
+                alert_date + timedelta(days=random.randint(3, 14)),  # due_date
+                None,  # notes
+                ctr_required,
+                sar_filed,
+                sar_reference,
+                alert_date,
+                alert_date,
+                resolved_at,
+            )
+        )
 
     return alerts
 
 
-def generate_aml_customer_risk(num_customers: int = 200, max_customer_id: int = 10000) -> List[Tuple]:
+def generate_aml_customer_risk(num_customers: int = 200, max_customer_id: int = 10000) -> list[tuple]:
     """Generate AML customer risk profiles for a subset of customers."""
     profiles = []
     risk_levels = ["STANDARD", "ELEVATED", "HIGH", "PROHIBITED"]
     risk_weights = [0.60, 0.25, 0.12, 0.03]
     source_of_wealth_options = [
-        "Employment", "Business Income", "Investment Returns", "Inheritance",
-        "Real Estate", "Pension", "Other", "Unknown"
+        "Employment",
+        "Business Income",
+        "Investment Returns",
+        "Inheritance",
+        "Real Estate",
+        "Pension",
+        "Other",
+        "Unknown",
     ]
 
     start_date = datetime(2023, 1, 1)
@@ -390,60 +392,108 @@ def generate_aml_customer_risk(num_customers: int = 200, max_customer_id: int = 
 
         total_alerts = random.randint(0, 15) if risk_level != "STANDARD" else random.randint(0, 3)
         open_alerts = random.randint(0, min(total_alerts, 5))
-        last_alert_date = (start_date + timedelta(days=random.randint(0, date_range))).date() if total_alerts > 0 else None
+        last_alert_date = (
+            (start_date + timedelta(days=random.randint(0, date_range))).date() if total_alerts > 0 else None
+        )
 
         edd_required = 1 if risk_level in ["HIGH", "PROHIBITED"] else 0
         next_review_date = datetime.now().date() + timedelta(days=random.choice([30, 90, 180, 365]))
 
-        profiles.append((
-            customer_id,
-            risk_level,
-            risk_score,
-            peps_flag,
-            sanctions_flag,
-            adverse_media_flag,
-            total_alerts,
-            open_alerts,
-            last_alert_date,
-            None,  # last_review_date
-            next_review_date,
-            edd_required,
-            f"Enhanced Due Diligence required for {risk_level} risk customer" if edd_required else None,
-            random.choice(source_of_wealth_options),
-            f"Regular {random.choice(['salary', 'business', 'investment'])} transactions expected",
-            start_date + timedelta(days=random.randint(0, date_range)),
-            datetime.now(),
-        ))
+        profiles.append(
+            (
+                customer_id,
+                risk_level,
+                risk_score,
+                peps_flag,
+                sanctions_flag,
+                adverse_media_flag,
+                total_alerts,
+                open_alerts,
+                last_alert_date,
+                None,  # last_review_date
+                next_review_date,
+                edd_required,
+                f"Enhanced Due Diligence required for {risk_level} risk customer" if edd_required else None,
+                random.choice(source_of_wealth_options),
+                f"Regular {random.choice(['salary', 'business', 'investment'])} transactions expected",
+                start_date + timedelta(days=random.randint(0, date_range)),
+                datetime.now(),
+            )
+        )
 
     return profiles
 
 
-def get_aml_rules_columns() -> List[str]:
+def get_aml_rules_columns() -> list[str]:
     """Return column names for aml_rule table."""
     return [
-        "rule_id", "rule_name", "rule_code", "rule_type", "description",
-        "threshold", "threshold_currency", "window_hours", "severity",
-        "is_active", "regulatory_ref", "created_by", "created_at", "updated_at",
+        "rule_id",
+        "rule_name",
+        "rule_code",
+        "rule_type",
+        "description",
+        "threshold",
+        "threshold_currency",
+        "window_hours",
+        "severity",
+        "is_active",
+        "regulatory_ref",
+        "created_by",
+        "created_at",
+        "updated_at",
     ]
 
 
-def get_aml_alerts_columns() -> List[str]:
+def get_aml_alerts_columns() -> list[str]:
     """Return column names for aml_alert table."""
     return [
-        "alert_id", "alert_number", "rule_id", "transaction_id", "card_txn_id",
-        "customer_id", "account_id", "alert_type", "risk_score", "risk_category",
-        "description", "evidence_json", "txn_amount", "txn_date", "channel",
-        "status", "analyst_id", "priority", "due_date", "notes",
-        "ctr_required", "sar_filed", "sar_reference",
-        "created_at", "updated_at", "resolved_at",
+        "alert_id",
+        "alert_number",
+        "rule_id",
+        "transaction_id",
+        "card_txn_id",
+        "customer_id",
+        "account_id",
+        "alert_type",
+        "risk_score",
+        "risk_category",
+        "description",
+        "evidence_json",
+        "txn_amount",
+        "txn_date",
+        "channel",
+        "status",
+        "analyst_id",
+        "priority",
+        "due_date",
+        "notes",
+        "ctr_required",
+        "sar_filed",
+        "sar_reference",
+        "created_at",
+        "updated_at",
+        "resolved_at",
     ]
 
 
-def get_aml_customer_risk_columns() -> List[str]:
+def get_aml_customer_risk_columns() -> list[str]:
     """Return column names for aml_customer_risk table."""
     return [
-        "customer_id", "risk_level", "risk_score", "peps_flag", "sanctions_flag",
-        "adverse_media_flag", "total_alerts", "open_alerts", "last_alert_date",
-        "last_review_date", "next_review_date", "edd_required", "edd_reason",
-        "source_of_wealth", "expected_activity", "created_at", "updated_at",
+        "customer_id",
+        "risk_level",
+        "risk_score",
+        "peps_flag",
+        "sanctions_flag",
+        "adverse_media_flag",
+        "total_alerts",
+        "open_alerts",
+        "last_alert_date",
+        "last_review_date",
+        "next_review_date",
+        "edd_required",
+        "edd_reason",
+        "source_of_wealth",
+        "expected_activity",
+        "created_at",
+        "updated_at",
     ]

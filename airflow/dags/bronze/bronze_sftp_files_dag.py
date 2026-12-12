@@ -14,12 +14,12 @@ ngày; xem load.business_date_column trong config.
 from datetime import timedelta
 
 import pendulum
+from cob_dt import COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.providers.sftp.sensors.sftp import SFTPSensor
-
-from cob_dt import COB_DT
-from etl_flag import make_end_flag_task, make_start_flag_task
 
 DAG_ID = "bronze_sftp_files_dag"
 ETL_PATH = "/opt/project/code_etl"

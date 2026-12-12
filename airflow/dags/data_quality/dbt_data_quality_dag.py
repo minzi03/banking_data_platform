@@ -15,13 +15,13 @@
 from datetime import timedelta
 
 import pendulum
-from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
-
-from etl_flag import make_start_flag_task, upstream_success_sql
 from cob_dt import COB_DT
+from etl_flag import make_start_flag_task, upstream_success_sql
+
+from airflow import DAG
 
 # ─── Constants ────────────────────────────────────────────────────────────────
 DAG_ID = "dbt_data_quality"
@@ -57,7 +57,6 @@ with DAG(
     max_active_runs=1,
     tags=["dbt", "data-quality", "tests", "production"],
 ) as dag:
-
     start = make_start_flag_task("dag_start", DAG_ID, "data_quality", dag, cob_dt=DATA_COB_DT)
 
     # ── 1. Wait for serving publish ───────────────────────────────────────
@@ -75,9 +74,9 @@ with DAG(
     dbt_test_generic = BashOperator(
         task_id="dbt_test_generic",
         bash_command=(
-            f"{DBT_EXEC} \"cd {DBT_DIR} && dbt test --target docker "
+            f'{DBT_EXEC} "cd {DBT_DIR} && dbt test --target docker '
             f"--select serving+ "
-            f"--vars '{{\\\"cob_dt\\\": \\\"{DATA_COB_DT}\\\"}}'\""
+            f'--vars \'{{\\"cob_dt\\": \\"{DATA_COB_DT}\\"}}\'"'
         ),
         dag=dag,
     )
@@ -86,13 +85,13 @@ with DAG(
     dbt_test_singular = BashOperator(
         task_id="dbt_test_singular",
         bash_command=(
-            f"{DBT_EXEC} \"cd {DBT_DIR} && dbt test --target docker "
+            f'{DBT_EXEC} "cd {DBT_DIR} && dbt test --target docker '
             f"--select assert_serving_snapshot_alignment "
             f"--select assert_customer_360_completeness "
             f"--select assert_rfm_scores_valid "
             f"--select assert_no_duplicate_customers "
             f"--select assert_balances_non_negative "
-            f"--vars '{{\\\"cob_dt\\\": \\\"{DATA_COB_DT}\\\"}}'\""
+            f'--vars \'{{\\"cob_dt\\": \\"{DATA_COB_DT}\\"}}\'"'
         ),
         dag=dag,
     )
@@ -100,19 +99,10 @@ with DAG(
     # ── 4. Log DQ results ────────────────────────────────────────────────
     log_dq_results = BashOperator(
         task_id="log_dq_results",
-        bash_command=(
-            f"{DBT_EXEC} \"cd {DBT_DIR} && echo 'DQ tests passed for cob_dt={DATA_COB_DT}'\""
-        ),
+        bash_command=(f"{DBT_EXEC} \"cd {DBT_DIR} && echo 'DQ tests passed for cob_dt={DATA_COB_DT}'\""),
         dag=dag,
     )
 
     end = EmptyOperator(task_id="end", dag=dag)
 
-    (
-        start
-        >> wait_for_serving_complete
-        >> dbt_test_generic
-        >> dbt_test_singular
-        >> log_dq_results
-        >> end
-    )
+    (start >> wait_for_serving_complete >> dbt_test_generic >> dbt_test_singular >> log_dq_results >> end)

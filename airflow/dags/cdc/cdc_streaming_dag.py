@@ -10,13 +10,14 @@ keep running until manually stopped or the cluster is restarted.
 Schedule: Manual trigger only
 """
 
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
-from datetime import datetime
-from pathlib import Path
-import yaml
-
 
 CONFIG_DIR = "/opt/project/code_etl/cdc/config"
 SPARK_APP = "/opt/project/code_etl/cdc/base_job/cdc_streaming.py"
@@ -64,7 +65,6 @@ with DAG(
       không qua Debezium; producer phát đúng envelope nên dùng chung job này.
     """,
 ) as dag:
-
     # Start marker
     start = EmptyOperator(task_id="start")
 
@@ -137,7 +137,6 @@ with DAG(
     tags=["cdc", "streaming", "admin"],
     doc_md="Stop all CDC streaming jobs",
 ) as stop_dag:
-
     # Chỉ dừng driver của các query CDC (spark-submit --name cdc_<table>) bằng
     # SIGTERM; master tự thu hồi executor khi driver thoát. Bản cũ gọi
     # `stop-slave.sh` (tắt luôn Spark worker), và dấu `#` nằm giữa chuỗi bash một
@@ -153,4 +152,3 @@ with DAG(
             'else echo "pkill failed (exit $rc)"; exit "$rc"; fi'
         ),
     )
-

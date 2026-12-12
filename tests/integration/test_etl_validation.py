@@ -9,25 +9,9 @@ These tests verify the end-to-end ETL flow:
 Requires Docker stack running (PostgreSQL, MinIO, Spark, Trino).
 """
 
-import subprocess
-
 import pytest
 
-# ---------------------------------------------------------------------------
-# Helper: Run Trino query and return result
-# ---------------------------------------------------------------------------
-
-
-def run_trino_query(query: str, catalog: str = "iceberg", schema: str = "bronze") -> list:
-    """Execute a Trino query and return results as list of tuples."""
-    cmd = ["docker", "exec", "ci-trino", "trino", f"--catalog={catalog}", f"--schema={schema}", f"--execute={query}"]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-    if result.returncode != 0:
-        raise RuntimeError(f"Trino query failed: {result.stderr}")
-
-    # Parse output (each line is a quoted value)
-    lines = [line.strip().strip('"') for line in result.stdout.strip().split("\n") if line.strip()]
-    return lines
+from .trino_client import run_trino_query
 
 
 def get_row_count(table: str, catalog: str = "iceberg", schema: str = "bronze") -> int:

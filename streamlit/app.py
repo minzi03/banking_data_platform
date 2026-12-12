@@ -5,12 +5,15 @@ Full-featured dashboard với dbt + Trino integration
 Multi-page, filters, interactive charts, export, drill-down
 """
 
-import streamlit as st
+import io
+import os
+from contextlib import suppress
+
 import pandas as pd
 import plotly.express as px
-import os
-
 from trino.dbapi import connect
+
+import streamlit as st
 
 
 def trino_auth_kwargs(user: str) -> dict:
@@ -25,22 +28,18 @@ def trino_auth_kwargs(user: str) -> dict:
         "auth": BasicAuthentication(user, password),
         "verify": os.environ.get("TRINO_CA_CERT") or True,
     }
-import io
+
 
 # =============================================================================
 # PAGE CONFIG
 # =============================================================================
-st.set_page_config(
-    page_title="Banking Data Platform",
-    page_icon="🏦",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
+st.set_page_config(page_title="Banking Data Platform", page_icon="🏦", layout="wide", initial_sidebar_state="expanded")
 
 # =============================================================================
 # CUSTOM CSS
 # =============================================================================
-st.markdown("""
+st.markdown(
+    """
 <style>
     .main-header {
         font-size: 2.5rem;
@@ -75,7 +74,10 @@ st.markdown("""
         border-radius: 8px 8px 0 0;
     }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
+
 
 # =============================================================================
 # DATABASE CONNECTION
@@ -94,9 +96,11 @@ def get_connection():
         **trino_auth_kwargs(user),
     )
 
+
 def query_data(sql: str) -> pd.DataFrame:
     """Execute query and return DataFrame"""
     from decimal import Decimal
+
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute(sql)
@@ -108,12 +112,11 @@ def query_data(sql: str) -> pd.DataFrame:
         if df[col].dtype == object:
             if len(df) > 0 and isinstance(df[col].iloc[0], Decimal):
                 df[col] = df[col].astype(float)
-            elif len(df) > 0 and hasattr(df[col].iloc[0], 'as_integer_ratio'):
-                try:
+            elif len(df) > 0 and hasattr(df[col].iloc[0], "as_integer_ratio"):
+                with suppress(TypeError, ValueError, OverflowError):
                     df[col] = df[col].apply(lambda x: float(x) if x is not None else None)
-                except:
-                    pass
     return df
+
 
 # =============================================================================
 # DATA LOADING FUNCTIONS
@@ -134,6 +137,7 @@ def load_customer_360():
         FROM serving.mart_customer_360_current
     """)
 
+
 @st.cache_data(ttl=300)
 def load_rfm():
     return query_data("""
@@ -141,6 +145,7 @@ def load_rfm():
                r_score, f_score, m_score, rfm_score, rfm_segment, cob_dt
         FROM serving.rfm_segment_current
     """)
+
 
 @st.cache_data(ttl=300)
 def load_churn():
@@ -150,6 +155,7 @@ def load_churn():
                churn_risk, is_churn_candidate, cob_dt
         FROM serving.churn_prediction_current
     """)
+
 
 @st.cache_data(ttl=300)
 def load_campaign():
@@ -163,6 +169,7 @@ def load_campaign():
         FROM serving.campaign_target_current
     """)
 
+
 @st.cache_data(ttl=300)
 def load_cross_sell():
     return query_data("""
@@ -171,6 +178,7 @@ def load_cross_sell():
         FROM serving.cross_sell_segment_current
     """)
 
+
 @st.cache_data(ttl=300)
 def load_balance():
     return query_data("""
@@ -178,6 +186,7 @@ def load_balance():
                avg_account_balance, aum_total, aum_bucket, cob_dt
         FROM serving.customer_balance_summary_current
     """)
+
 
 @st.cache_data(ttl=300)
 def load_transaction():
@@ -190,6 +199,7 @@ def load_transaction():
         FROM serving.customer_transaction_summary_current
     """)
 
+
 @st.cache_data(ttl=300)
 def load_product():
     return query_data("""
@@ -198,6 +208,7 @@ def load_product():
                has_credit_card, has_savings, has_loan, cob_dt
         FROM serving.customer_product_summary_current
     """)
+
 
 @st.cache_data(ttl=300)
 def load_card():
@@ -209,6 +220,7 @@ def load_card():
                last_card_txn_date, cob_dt
         FROM serving.customer_card_summary_current
     """)
+
 
 @st.cache_data(ttl=300)
 def load_loan_summary():
@@ -222,6 +234,7 @@ def load_loan_summary():
         FROM serving.customer_loan_summary_current
     """)
 
+
 # =============================================================================
 # SIDEBAR - FILTERS
 # =============================================================================
@@ -233,47 +246,25 @@ st.sidebar.header("🔍 Global Filters")
 
 # Customer Segment Filter
 df_temp = load_customer_360()
-all_segments = sorted(df_temp['customer_segment'].unique())
-selected_segments = st.sidebar.multiselect(
-    "Customer Segment",
-    options=all_segments,
-    default=all_segments
-)
+all_segments = sorted(df_temp["customer_segment"].unique())
+selected_segments = st.sidebar.multiselect("Customer Segment", options=all_segments, default=all_segments)
 
 # AUM Bucket Filter
-all_aum_buckets = sorted(df_temp['aum_bucket'].unique())
-selected_aum_buckets = st.sidebar.multiselect(
-    "AUM Bucket",
-    options=all_aum_buckets,
-    default=all_aum_buckets
-)
+all_aum_buckets = sorted(df_temp["aum_bucket"].unique())
+selected_aum_buckets = st.sidebar.multiselect("AUM Bucket", options=all_aum_buckets, default=all_aum_buckets)
 
 # RFM Segment Filter
 df_temp_rfm = load_rfm()
-all_rfm_segments = sorted(df_temp_rfm['rfm_segment'].unique())
-selected_rfm_segments = st.sidebar.multiselect(
-    "RFM Segment",
-    options=all_rfm_segments,
-    default=all_rfm_segments
-)
+all_rfm_segments = sorted(df_temp_rfm["rfm_segment"].unique())
+selected_rfm_segments = st.sidebar.multiselect("RFM Segment", options=all_rfm_segments, default=all_rfm_segments)
 
 # Churn Risk Filter
 df_temp_churn = load_churn()
-all_churn_risks = sorted(df_temp_churn['churn_risk'].unique())
-selected_churn_risks = st.sidebar.multiselect(
-    "Churn Risk",
-    options=all_churn_risks,
-    default=all_churn_risks
-)
+all_churn_risks = sorted(df_temp_churn["churn_risk"].unique())
+selected_churn_risks = st.sidebar.multiselect("Churn Risk", options=all_churn_risks, default=all_churn_risks)
 
 # Min AUM Filter
-min_aum = st.sidebar.number_input(
-    "Min AUM (₫)",
-    min_value=0,
-    max_value=10000000000,
-    value=0,
-    step=100000000
-)
+min_aum = st.sidebar.number_input("Min AUM (₫)", min_value=0, max_value=10000000000, value=0, step=100000000)
 
 # Refresh Button
 if st.sidebar.button("🔄 Refresh Data"):
@@ -292,9 +283,19 @@ st.sidebar.info("""
 # =============================================================================
 page = st.selectbox(
     "📌 Navigation",
-    ["📊 Overview", "👥 Customer 360", "🏦 Loan Analytics", "📈 RFM Analysis", "⚠️ Churn Risk",
-     "🎯 Campaign Target", "💰 Balance & AUM", "💳 Card Analytics",
-     "📊 Transaction Analytics", "📋 Raw Data", "ℹ️ About"]
+    [
+        "📊 Overview",
+        "👥 Customer 360",
+        "🏦 Loan Analytics",
+        "📈 RFM Analysis",
+        "⚠️ Churn Risk",
+        "🎯 Campaign Target",
+        "💰 Balance & AUM",
+        "💳 Card Analytics",
+        "📊 Transaction Analytics",
+        "📋 Raw Data",
+        "ℹ️ About",
+    ],
 )
 
 # =============================================================================
@@ -307,31 +308,31 @@ if page == "📊 Overview":
     # Filter data
     try:
         df = load_customer_360()
-        df = df[df['customer_segment'].isin(selected_segments)]
-        df = df[df['aum_bucket'].isin(selected_aum_buckets)]
-        df = df[df['aum_total'] >= min_aum]
+        df = df[df["customer_segment"].isin(selected_segments)]
+        df = df[df["aum_bucket"].isin(selected_aum_buckets)]
+        df = df[df["aum_total"] >= min_aum]
 
         # KPI Cards
         col1, col2, col3, col4, col5 = st.columns(5)
 
         total_customers = len(df)
-        total_aum = df['aum_total'].sum()
-        avg_aum = df['aum_total'].mean()
-        active_customers = len(df[df['churn_flag'] == 0])
-        avg_age = df['age'].mean()
+        total_aum = df["aum_total"].sum()
+        avg_aum = df["aum_total"].mean()
+        active_customers = len(df[df["churn_flag"] == 0])
+        avg_age = df["age"].mean()
 
         with col1:
             st.metric("👥 Total Customers", f"{total_customers:,}")
         with col2:
             if total_aum >= 1e9:
-                st.metric("💰 Total AUM", f"₫{total_aum/1e9:,.1f}B")
+                st.metric("💰 Total AUM", f"₫{total_aum / 1e9:,.1f}B")
             else:
-                st.metric("💰 Total AUM", f"₫{total_aum/1e6:,.1f}M")
+                st.metric("💰 Total AUM", f"₫{total_aum / 1e6:,.1f}M")
         with col3:
             if avg_aum >= 1e9:
-                st.metric("📊 Avg AUM", f"₫{avg_aum/1e9:,.1f}B")
+                st.metric("📊 Avg AUM", f"₫{avg_aum / 1e9:,.1f}B")
             else:
-                st.metric("📊 Avg AUM", f"₫{avg_aum/1e6:,.1f}M")
+                st.metric("📊 Avg AUM", f"₫{avg_aum / 1e6:,.1f}M")
         with col4:
             st.metric("✅ Active Customers", f"{active_customers:,}")
         with col5:
@@ -346,49 +347,49 @@ if page == "📊 Overview":
 
     with col1:
         st.subheader("📊 Customer Segment")
-        seg_counts = df['customer_segment'].value_counts().reset_index()
-        seg_counts.columns = ['segment', 'count']
-        fig = px.pie(seg_counts, values='count', names='segment',
-                     color_discrete_sequence=px.colors.qualitative.Set2,
-                     hole=0.4)
-        fig.update_traces(textposition='inside', textinfo='percent+label',
-                         textfont_size=12, textfont_color='white')
+        seg_counts = df["customer_segment"].value_counts().reset_index()
+        seg_counts.columns = ["segment", "count"]
+        fig = px.pie(
+            seg_counts, values="count", names="segment", color_discrete_sequence=px.colors.qualitative.Set2, hole=0.4
+        )
+        fig.update_traces(textposition="inside", textinfo="percent+label", textfont_size=12, textfont_color="white")
         fig.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
-            margin=dict(t=30, b=30, l=20, r=20)
+            margin=dict(t=30, b=30, l=20, r=20),
         )
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("💰 AUM Distribution")
-        aum_counts = df['aum_bucket'].value_counts().reset_index()
-        aum_counts.columns = ['bucket', 'count']
-        fig = px.bar(aum_counts, x='bucket', y='count',
-                     color='bucket', color_discrete_sequence=px.colors.qualitative.Vivid,
-                     text='count')
-        fig.update_traces(textposition='outside', textfont_size=12)
+        aum_counts = df["aum_bucket"].value_counts().reset_index()
+        aum_counts.columns = ["bucket", "count"]
+        fig = px.bar(
+            aum_counts,
+            x="bucket",
+            y="count",
+            color="bucket",
+            color_discrete_sequence=px.colors.qualitative.Vivid,
+            text="count",
+        )
+        fig.update_traces(textposition="outside", textfont_size=12)
         fig.update_layout(
-            showlegend=False,
-            xaxis_title="AUM Bucket",
-            yaxis_title="Count",
-            margin=dict(t=30, b=30, l=20, r=20)
+            showlegend=False, xaxis_title="AUM Bucket", yaxis_title="Count", margin=dict(t=30, b=30, l=20, r=20)
         )
         st.plotly_chart(fig, use_container_width=True)
 
     with col3:
         st.subheader("👤 Gender Distribution")
-        gender_counts = df['gender'].value_counts().reset_index()
-        gender_counts.columns = ['gender', 'count']
-        fig = px.pie(gender_counts, values='count', names='gender',
-                     color_discrete_sequence=['#3498db', '#e74c3c'],
-                     hole=0.4)
-        fig.update_traces(textposition='inside', textinfo='percent+label',
-                         textfont_size=12, textfont_color='white')
+        gender_counts = df["gender"].value_counts().reset_index()
+        gender_counts.columns = ["gender", "count"]
+        fig = px.pie(
+            gender_counts, values="count", names="gender", color_discrete_sequence=["#3498db", "#e74c3c"], hole=0.4
+        )
+        fig.update_traces(textposition="inside", textinfo="percent+label", textfont_size=12, textfont_color="white")
         fig.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
-            margin=dict(t=30, b=30, l=20, r=20)
+            margin=dict(t=30, b=30, l=20, r=20),
         )
         st.plotly_chart(fig, use_container_width=True)
 
@@ -398,37 +399,36 @@ if page == "📊 Overview":
     with col1:
         st.subheader("📈 RFM Segmentation")
         df_rfm = load_rfm()
-        df_rfm = df_rfm[df_rfm['rfm_segment'].isin(selected_rfm_segments)]
-        rfm_counts = df_rfm['rfm_segment'].value_counts().reset_index()
-        rfm_counts.columns = ['segment', 'count']
-        fig = px.bar(rfm_counts, x='segment', y='count',
-                     color='segment', color_discrete_sequence=px.colors.qualitative.Set3,
-                     text='count')
-        fig.update_traces(textposition='outside', textfont_size=10)
+        df_rfm = df_rfm[df_rfm["rfm_segment"].isin(selected_rfm_segments)]
+        rfm_counts = df_rfm["rfm_segment"].value_counts().reset_index()
+        rfm_counts.columns = ["segment", "count"]
+        fig = px.bar(
+            rfm_counts,
+            x="segment",
+            y="count",
+            color="segment",
+            color_discrete_sequence=px.colors.qualitative.Set3,
+            text="count",
+        )
+        fig.update_traces(textposition="outside", textfont_size=10)
         fig.update_layout(
-            xaxis_title="RFM Segment",
-            yaxis_title="Count",
-            showlegend=False,
-            margin=dict(t=30, b=30, l=20, r=20)
+            xaxis_title="RFM Segment", yaxis_title="Count", showlegend=False, margin=dict(t=30, b=30, l=20, r=20)
         )
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("⚠️ Churn Risk Distribution")
         df_churn = load_churn()
-        df_churn = df_churn[df_churn['churn_risk'].isin(selected_churn_risks)]
-        churn_counts = df_churn['churn_risk'].value_counts().reset_index()
-        churn_counts.columns = ['risk', 'count']
-        colors = {'High': '#e74c3c', 'Medium': '#f39c12', 'Low': '#3498db', 'Active': '#2ecc71'}
-        fig = px.pie(churn_counts, values='count', names='risk',
-                     color='risk', color_discrete_map=colors,
-                     hole=0.4)
-        fig.update_traces(textposition='inside', textinfo='percent+label',
-                         textfont_size=12, textfont_color='white')
+        df_churn = df_churn[df_churn["churn_risk"].isin(selected_churn_risks)]
+        churn_counts = df_churn["churn_risk"].value_counts().reset_index()
+        churn_counts.columns = ["risk", "count"]
+        colors = {"High": "#e74c3c", "Medium": "#f39c12", "Low": "#3498db", "Active": "#2ecc71"}
+        fig = px.pie(churn_counts, values="count", names="risk", color="risk", color_discrete_map=colors, hole=0.4)
+        fig.update_traces(textposition="inside", textinfo="percent+label", textfont_size=12, textfont_color="white")
         fig.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
-            margin=dict(t=30, b=30, l=20, r=20)
+            margin=dict(t=30, b=30, l=20, r=20),
         )
         st.plotly_chart(fig, use_container_width=True)
 
@@ -438,34 +438,35 @@ if page == "📊 Overview":
     with col1:
         st.subheader("🎯 Campaign Target")
         df_campaign = load_campaign()
-        campaign_counts = df_campaign['campaign_type'].value_counts().reset_index()
-        campaign_counts.columns = ['type', 'count']
-        fig = px.pie(campaign_counts, values='count', names='type',
-                     color_discrete_sequence=px.colors.qualitative.Bold,
-                     hole=0.4)
-        fig.update_traces(textposition='inside', textinfo='percent+label',
-                         textfont_size=12, textfont_color='white')
+        campaign_counts = df_campaign["campaign_type"].value_counts().reset_index()
+        campaign_counts.columns = ["type", "count"]
+        fig = px.pie(
+            campaign_counts, values="count", names="type", color_discrete_sequence=px.colors.qualitative.Bold, hole=0.4
+        )
+        fig.update_traces(textposition="inside", textinfo="percent+label", textfont_size=12, textfont_color="white")
         fig.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
-            margin=dict(t=30, b=30, l=20, r=20)
+            margin=dict(t=30, b=30, l=20, r=20),
         )
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("💼 Cross-Sell Opportunities")
         df_cross = load_cross_sell()
-        cross_counts = df_cross['primary_opportunity'].value_counts().reset_index()
-        cross_counts.columns = ['opportunity', 'count']
-        fig = px.bar(cross_counts, x='opportunity', y='count',
-                     color='opportunity', color_discrete_sequence=px.colors.qualitative.Pastel,
-                     text='count')
-        fig.update_traces(textposition='outside', textfont_size=12)
+        cross_counts = df_cross["primary_opportunity"].value_counts().reset_index()
+        cross_counts.columns = ["opportunity", "count"]
+        fig = px.bar(
+            cross_counts,
+            x="opportunity",
+            y="count",
+            color="opportunity",
+            color_discrete_sequence=px.colors.qualitative.Pastel,
+            text="count",
+        )
+        fig.update_traces(textposition="outside", textfont_size=12)
         fig.update_layout(
-            xaxis_title="Opportunity",
-            yaxis_title="Count",
-            showlegend=False,
-            margin=dict(t=30, b=30, l=20, r=20)
+            xaxis_title="Opportunity", yaxis_title="Count", showlegend=False, margin=dict(t=30, b=30, l=20, r=20)
         )
         st.plotly_chart(fig, use_container_width=True)
 
@@ -478,14 +479,14 @@ elif page == "👥 Customer 360":
 
     try:
         df = load_customer_360()
-        df = df[df['customer_segment'].isin(selected_segments)]
-        df = df[df['aum_bucket'].isin(selected_aum_buckets)]
-        df = df[df['aum_total'] >= min_aum]
+        df = df[df["customer_segment"].isin(selected_segments)]
+        df = df[df["aum_bucket"].isin(selected_aum_buckets)]
+        df = df[df["aum_total"] >= min_aum]
 
         # Search customer
         search_id = st.text_input("🔍 Search Customer ID", "")
         if search_id:
-            df = df[df['customer_id'].astype(str).str.contains(search_id)]
+            df = df[df["customer_id"].astype(str).str.contains(search_id)]
 
         # Display customer list
         st.subheader(f"Customer List ({len(df)} customers)")
@@ -501,20 +502,25 @@ elif page == "👥 Customer 360":
             end_idx = min(start_idx + page_size, len(df))
 
             # Display dataframe
-            display_df = df.iloc[start_idx:end_idx][[
-                'customer_id', 'full_name_masked', 'customer_segment', 'gender',
-                'age', 'aum_total', 'aum_bucket', 'rfm_segment', 'churn_flag'
-            ]].copy()
+            display_df = df.iloc[start_idx:end_idx][
+                [
+                    "customer_id",
+                    "full_name_masked",
+                    "customer_segment",
+                    "gender",
+                    "age",
+                    "aum_total",
+                    "aum_bucket",
+                    "rfm_segment",
+                    "churn_flag",
+                ]
+            ].copy()
 
             # Format aum_total for display
-            display_df['aum_total'] = display_df['aum_total'].apply(
-                lambda x: f"₫{x:,.0f}" if pd.notnull(x) else "N/A"
-            )
+            display_df["aum_total"] = display_df["aum_total"].apply(lambda x: f"₫{x:,.0f}" if pd.notnull(x) else "N/A")
 
             # Map churn_flag to readable text
-            display_df['churn_flag'] = display_df['churn_flag'].map(
-                {0: '✅ Active', 1: '⚠️ At Risk'}
-            ).fillna('Unknown')
+            display_df["churn_flag"] = display_df["churn_flag"].map({0: "✅ Active", 1: "⚠️ At Risk"}).fillna("Unknown")
 
             st.dataframe(display_df, use_container_width=True, height=400)
 
@@ -523,26 +529,26 @@ elif page == "👥 Customer 360":
             st.markdown("---")
             st.subheader("Customer Detail")
 
-            customer = df[df['customer_id'].astype(str) == search_id]
+            customer = df[df["customer_id"].astype(str) == search_id]
             if not customer.empty:
                 cust = customer.iloc[0]
 
                 col1, col2, col3 = st.columns(3)
                 with col1:
-                    st.metric("Customer ID", cust['customer_id'])
-                    st.metric("Segment", cust['customer_segment'])
-                    aum_val = cust['aum_total']
+                    st.metric("Customer ID", cust["customer_id"])
+                    st.metric("Segment", cust["customer_segment"])
+                    aum_val = cust["aum_total"]
                     if aum_val >= 1e9:
-                        st.metric("AUM", f"₫{aum_val/1e9:,.1f}B")
+                        st.metric("AUM", f"₫{aum_val / 1e9:,.1f}B")
                     else:
-                        st.metric("AUM", f"₫{aum_val/1e6:,.1f}M")
+                        st.metric("AUM", f"₫{aum_val / 1e6:,.1f}M")
                 with col2:
                     st.metric("Age", f"{cust['age']} years")
-                    st.metric("Gender", cust['gender'])
-                    st.metric("AUM Bucket", cust['aum_bucket'])
+                    st.metric("Gender", cust["gender"])
+                    st.metric("AUM Bucket", cust["aum_bucket"])
                 with col3:
-                    st.metric("RFM Segment", cust['rfm_segment'])
-                    st.metric("Churn Status", "✅ Active" if cust['churn_flag'] == 0 else "⚠️ At Risk")
+                    st.metric("RFM Segment", cust["rfm_segment"])
+                    st.metric("Churn Status", "✅ Active" if cust["churn_flag"] == 0 else "⚠️ At Risk")
                     st.metric("Days Since Last Txn", f"{cust['days_since_last_txn']} days")
     except Exception as e:
         st.error(f"Error loading data: {str(e)}")
@@ -572,27 +578,32 @@ elif page == "🏦 Loan Analytics":
 
         with col1:
             st.subheader("📊 Loan Portfolio Status")
-            has_loan = df_loan[df_loan['total_loans'] > 0]
-            portfolio_status = pd.DataFrame({
-                'Status': ['Active Loans', 'Overdue Loans', 'Written Off'],
-                'Count': [
-                    has_loan['active_loans'].sum(),
-                    has_loan['overdue_loans'].sum(),
-                    has_loan['written_off_loans'].sum()
-                ]
-            })
-            fig = px.pie(portfolio_status, values='Count', names='Status',
-                         color_discrete_sequence=['#2ecc71', '#f39c12', '#e74c3c'],
-                         hole=0.4)
-            fig.update_traces(textposition='inside', textinfo='percent+label',
-                             textfont_size=12, textfont_color='white')
+            has_loan = df_loan[df_loan["total_loans"] > 0]
+            portfolio_status = pd.DataFrame(
+                {
+                    "Status": ["Active Loans", "Overdue Loans", "Written Off"],
+                    "Count": [
+                        has_loan["active_loans"].sum(),
+                        has_loan["overdue_loans"].sum(),
+                        has_loan["written_off_loans"].sum(),
+                    ],
+                }
+            )
+            fig = px.pie(
+                portfolio_status,
+                values="Count",
+                names="Status",
+                color_discrete_sequence=["#2ecc71", "#f39c12", "#e74c3c"],
+                hole=0.4,
+            )
+            fig.update_traces(textposition="inside", textinfo="percent+label", textfont_size=12, textfont_color="white")
             st.plotly_chart(fig, use_container_width=True)
 
         with col2:
             st.subheader("📈 Loan-to-Deposit Ratio Distribution")
-            ldr_data = df_loan[df_loan['loan_to_deposit_ratio'] > 0]['loan_to_deposit_ratio']
+            ldr_data = df_loan[df_loan["loan_to_deposit_ratio"] > 0]["loan_to_deposit_ratio"]
             if len(ldr_data) > 0:
-                fig = px.histogram(ldr_data, nbins=30, color_discrete_sequence=['#3498db'])
+                fig = px.histogram(ldr_data, nbins=30, color_discrete_sequence=["#3498db"])
                 fig.update_layout(xaxis_title="Loan-to-Deposit Ratio", yaxis_title="Count")
                 st.plotly_chart(fig, use_container_width=True)
             else:
@@ -603,10 +614,9 @@ elif page == "🏦 Loan Analytics":
 
         with col1:
             st.subheader("⚠️ Late Payment Rate Distribution")
-            late_data = df_loan[df_loan['payment_count'] > 0]['late_payment_rate']
+            late_data = df_loan[df_loan["payment_count"] > 0]["late_payment_rate"]
             if len(late_data) > 0:
-                fig = px.histogram(late_data, nbins=20, color_discrete_sequence=['#e74c3c'],
-                                  range_x=[0, 1])
+                fig = px.histogram(late_data, nbins=20, color_discrete_sequence=["#e74c3c"], range_x=[0, 1])
                 fig.update_layout(xaxis_title="Late Payment Rate", yaxis_title="Count")
                 st.plotly_chart(fig, use_container_width=True)
             else:
@@ -614,16 +624,19 @@ elif page == "🏦 Loan Analytics":
 
         with col2:
             st.subheader("💰 Penalties by Risk Level")
-            penalty_data = df_loan[df_loan['total_penalty'] > 0].copy()
+            penalty_data = df_loan[df_loan["total_penalty"] > 0].copy()
             if len(penalty_data) > 0:
-                penalty_data['risk_level'] = pd.cut(
-                    penalty_data['late_payment_rate'],
-                    bins=[0, 0.1, 0.3, 1.0],
-                    labels=['Low', 'Medium', 'High']
+                penalty_data["risk_level"] = pd.cut(
+                    penalty_data["late_payment_rate"], bins=[0, 0.1, 0.3, 1.0], labels=["Low", "Medium", "High"]
                 )
-                penalty_by_risk = penalty_data.groupby('risk_level', observed=True)['total_penalty'].sum().reset_index()
-                fig = px.bar(penalty_by_risk, x='risk_level', y='total_penalty',
-                            color='risk_level', color_discrete_map={'Low': '#2ecc71', 'Medium': '#f39c12', 'High': '#e74c3c'})
+                penalty_by_risk = penalty_data.groupby("risk_level", observed=True)["total_penalty"].sum().reset_index()
+                fig = px.bar(
+                    penalty_by_risk,
+                    x="risk_level",
+                    y="total_penalty",
+                    color="risk_level",
+                    color_discrete_map={"Low": "#2ecc71", "Medium": "#f39c12", "High": "#e74c3c"},
+                )
                 fig.update_layout(xaxis_title="Risk Level", yaxis_title="Total Penalties (₫)")
                 st.plotly_chart(fig, use_container_width=True)
             else:
@@ -633,20 +646,32 @@ elif page == "🏦 Loan Analytics":
         st.markdown("---")
         st.subheader("📋 Loan Details (Customers with Loans)")
 
-        loan_customers = df_loan[df_loan['total_loans'] > 0].sort_values('total_loan_outstanding', ascending=False)
+        loan_customers = df_loan[df_loan["total_loans"] > 0].sort_values("total_loan_outstanding", ascending=False)
         if len(loan_customers) > 0:
-            display_df = loan_customers[[
-                'customer_id', 'total_loans', 'active_loans', 'overdue_loans',
-                'total_loan_amount', 'total_loan_outstanding', 'avg_loan_interest_rate',
-                'payment_count', 'late_payment_count', 'late_payment_rate',
-                'total_penalty', 'loan_to_deposit_ratio'
-            ]].copy()
-            display_df['total_loan_amount'] = display_df['total_loan_amount'].apply(lambda x: f"₫{x:,.0f}")
-            display_df['total_loan_outstanding'] = display_df['total_loan_outstanding'].apply(lambda x: f"₫{x:,.0f}")
-            display_df['avg_loan_interest_rate'] = display_df['avg_loan_interest_rate'].apply(lambda x: f"{x:.2%}")
-            display_df['late_payment_rate'] = display_df['late_payment_rate'].apply(lambda x: f"{x:.1%}")
-            display_df['total_penalty'] = display_df['total_penalty'].apply(lambda x: f"₫{x:,.0f}")
-            display_df['loan_to_deposit_ratio'] = display_df['loan_to_deposit_ratio'].apply(lambda x: f"{x:.2f}" if pd.notnull(x) else "N/A")
+            display_df = loan_customers[
+                [
+                    "customer_id",
+                    "total_loans",
+                    "active_loans",
+                    "overdue_loans",
+                    "total_loan_amount",
+                    "total_loan_outstanding",
+                    "avg_loan_interest_rate",
+                    "payment_count",
+                    "late_payment_count",
+                    "late_payment_rate",
+                    "total_penalty",
+                    "loan_to_deposit_ratio",
+                ]
+            ].copy()
+            display_df["total_loan_amount"] = display_df["total_loan_amount"].apply(lambda x: f"₫{x:,.0f}")
+            display_df["total_loan_outstanding"] = display_df["total_loan_outstanding"].apply(lambda x: f"₫{x:,.0f}")
+            display_df["avg_loan_interest_rate"] = display_df["avg_loan_interest_rate"].apply(lambda x: f"{x:.2%}")
+            display_df["late_payment_rate"] = display_df["late_payment_rate"].apply(lambda x: f"{x:.1%}")
+            display_df["total_penalty"] = display_df["total_penalty"].apply(lambda x: f"₫{x:,.0f}")
+            display_df["loan_to_deposit_ratio"] = display_df["loan_to_deposit_ratio"].apply(
+                lambda x: f"{x:.2f}" if pd.notnull(x) else "N/A"
+            )
             st.dataframe(display_df, use_container_width=True, height=400)
         else:
             st.info("No customers with loans found")
@@ -662,7 +687,7 @@ elif page == "📈 RFM Analysis":
     st.markdown("---")
 
     df_rfm = load_rfm()
-    df_rfm = df_rfm[df_rfm['rfm_segment'].isin(selected_rfm_segments)]
+    df_rfm = df_rfm[df_rfm["rfm_segment"].isin(selected_rfm_segments)]
 
     # KPI Cards
     col1, col2, col3, col4 = st.columns(4)
@@ -678,22 +703,19 @@ elif page == "📈 RFM Analysis":
 
     with col1:
         st.subheader("Recency Distribution")
-        fig = px.histogram(df_rfm, x='recency_days', nbins=30,
-                           color_discrete_sequence=['#3498db'])
+        fig = px.histogram(df_rfm, x="recency_days", nbins=30, color_discrete_sequence=["#3498db"])
         fig.update_layout(xaxis_title="Recency (days)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("Frequency Distribution")
-        fig = px.histogram(df_rfm, x='frequency', nbins=30,
-                           color_discrete_sequence=['#2ecc71'])
+        fig = px.histogram(df_rfm, x="frequency", nbins=30, color_discrete_sequence=["#2ecc71"])
         fig.update_layout(xaxis_title="Frequency", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
     with col3:
         st.subheader("Monetary Distribution")
-        fig = px.histogram(df_rfm, x='monetary', nbins=30,
-                           color_discrete_sequence=['#e74c3c'])
+        fig = px.histogram(df_rfm, x="monetary", nbins=30, color_discrete_sequence=["#e74c3c"])
         fig.update_layout(xaxis_title="Monetary (₫)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -701,25 +723,35 @@ elif page == "📈 RFM Analysis":
     st.markdown("---")
     st.subheader("RFM Segment Analysis")
 
-    rfm_summary = df_rfm.groupby('rfm_segment').agg({
-        'customer_id': 'count',
-        'recency_days': 'mean',
-        'frequency': 'mean',
-        'monetary': 'mean'
-    }).rename(columns={'customer_id': 'count'}).reset_index()
+    rfm_summary = (
+        df_rfm.groupby("rfm_segment")
+        .agg({"customer_id": "count", "recency_days": "mean", "frequency": "mean", "monetary": "mean"})
+        .rename(columns={"customer_id": "count"})
+        .reset_index()
+    )
 
     col1, col2 = st.columns(2)
 
     with col1:
-        fig = px.bar(rfm_summary, x='rfm_segment', y='count',
-                     color='rfm_segment', color_discrete_sequence=px.colors.qualitative.Set3)
+        fig = px.bar(
+            rfm_summary,
+            x="rfm_segment",
+            y="count",
+            color="rfm_segment",
+            color_discrete_sequence=px.colors.qualitative.Set3,
+        )
         fig.update_layout(title="Customer Count by RFM Segment")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
-        fig = px.scatter(rfm_summary, x='frequency', y='monetary',
-                         size='count', color='rfm_segment',
-                         color_discrete_sequence=px.colors.qualitative.Set3)
+        fig = px.scatter(
+            rfm_summary,
+            x="frequency",
+            y="monetary",
+            size="count",
+            color="rfm_segment",
+            color_discrete_sequence=px.colors.qualitative.Set3,
+        )
         fig.update_layout(title="Frequency vs Monetary by RFM Segment")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -731,7 +763,7 @@ elif page == "⚠️ Churn Risk":
     st.markdown("---")
 
     df_churn = load_churn()
-    df_churn = df_churn[df_churn['churn_risk'].isin(selected_churn_risks)]
+    df_churn = df_churn[df_churn["churn_risk"].isin(selected_churn_risks)]
 
     # KPI Cards
     col1, col2, col3, col4 = st.columns(4)
@@ -747,18 +779,16 @@ elif page == "⚠️ Churn Risk":
 
     with col1:
         st.subheader("Churn Risk Distribution")
-        churn_counts = df_churn['churn_risk'].value_counts().reset_index()
-        churn_counts.columns = ['risk', 'count']
-        colors = {'High': '#e74c3c', 'Medium': '#f39c12', 'Low': '#3498db', 'Active': '#2ecc71'}
-        fig = px.pie(churn_counts, values='count', names='risk',
-                     color='risk', color_discrete_map=colors)
-        fig.update_traces(textposition='inside', textinfo='percent+label')
+        churn_counts = df_churn["churn_risk"].value_counts().reset_index()
+        churn_counts.columns = ["risk", "count"]
+        colors = {"High": "#e74c3c", "Medium": "#f39c12", "Low": "#3498db", "Active": "#2ecc71"}
+        fig = px.pie(churn_counts, values="count", names="risk", color="risk", color_discrete_map=colors)
+        fig.update_traces(textposition="inside", textinfo="percent+label")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("Days Since Last Transaction by Churn Risk")
-        fig = px.box(df_churn, x='churn_risk', y='days_since_last_txn',
-                     color='churn_risk', color_discrete_map=colors)
+        fig = px.box(df_churn, x="churn_risk", y="days_since_last_txn", color="churn_risk", color_discrete_map=colors)
         fig.update_layout(xaxis_title="Churn Risk", yaxis_title="Days Since Last Txn")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -766,10 +796,10 @@ elif page == "⚠️ Churn Risk":
     st.markdown("---")
     st.subheader("Churn Risk Details")
 
-    high_risk = df_churn[df_churn['churn_risk'] == 'High'].sort_values('days_since_last_txn', ascending=False)
+    high_risk = df_churn[df_churn["churn_risk"] == "High"].sort_values("days_since_last_txn", ascending=False)
     st.dataframe(
-        high_risk[['customer_id', 'txn_cnt_30d', 'txn_cnt_90d', 'days_since_last_txn', 'churn_risk']],
-        use_container_width=True
+        high_risk[["customer_id", "txn_cnt_30d", "txn_cnt_90d", "days_since_last_txn", "churn_risk"]],
+        use_container_width=True,
     )
 
 # =============================================================================
@@ -795,19 +825,23 @@ elif page == "🎯 Campaign Target":
 
     with col1:
         st.subheader("Campaign Type Distribution")
-        campaign_counts = df_campaign['campaign_type'].value_counts().reset_index()
-        campaign_counts.columns = ['type', 'count']
-        fig = px.pie(campaign_counts, values='count', names='type',
-                     color_discrete_sequence=px.colors.qualitative.Bold)
-        fig.update_traces(textposition='inside', textinfo='percent+label')
+        campaign_counts = df_campaign["campaign_type"].value_counts().reset_index()
+        campaign_counts.columns = ["type", "count"]
+        fig = px.pie(campaign_counts, values="count", names="type", color_discrete_sequence=px.colors.qualitative.Bold)
+        fig.update_traces(textposition="inside", textinfo="percent+label")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("Campaign by Customer Segment")
-        campaign_segment = df_campaign.groupby(['campaign_type', 'customer_segment']).size().reset_index(name='count')
-        fig = px.bar(campaign_segment, x='campaign_type', y='count',
-                     color='customer_segment', barmode='group',
-                     color_discrete_sequence=px.colors.qualitative.Set2)
+        campaign_segment = df_campaign.groupby(["campaign_type", "customer_segment"]).size().reset_index(name="count")
+        fig = px.bar(
+            campaign_segment,
+            x="campaign_type",
+            y="count",
+            color="customer_segment",
+            barmode="group",
+            color_discrete_sequence=px.colors.qualitative.Set2,
+        )
         fig.update_layout(xaxis_title="Campaign Type", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -815,9 +849,18 @@ elif page == "🎯 Campaign Target":
     st.markdown("---")
     st.subheader("Campaign Target Details")
     st.dataframe(
-        df_campaign[['customer_id', 'customer_segment', 'rfm_segment', 'churn_risk',
-                     'primary_opportunity', 'campaign_type', 'aum_total']],
-        use_container_width=True
+        df_campaign[
+            [
+                "customer_id",
+                "customer_segment",
+                "rfm_segment",
+                "churn_risk",
+                "primary_opportunity",
+                "campaign_type",
+                "aum_total",
+            ]
+        ],
+        use_container_width=True,
     )
 
 # =============================================================================
@@ -828,15 +871,15 @@ elif page == "💰 Balance & AUM":
     st.markdown("---")
 
     df_balance = load_balance()
-    df_balance = df_balance[df_balance['aum_bucket'].isin(selected_aum_buckets)]
-    df_balance = df_balance[df_balance['aum_total'] >= min_aum]
+    df_balance = df_balance[df_balance["aum_bucket"].isin(selected_aum_buckets)]
+    df_balance = df_balance[df_balance["aum_total"] >= min_aum]
 
     # KPI Cards
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Total Customers", f"{len(df_balance):,}")
     col2.metric("Total AUM", f"₫{df_balance['aum_total'].sum():,.0f}")
     col3.metric("Avg Balance", f"₫{df_balance['total_account_balance'].mean():,.0f}")
-    col4.metric("Avg AUM Bucket", df_balance['aum_bucket'].mode()[0])
+    col4.metric("Avg AUM Bucket", df_balance["aum_bucket"].mode()[0])
 
     st.markdown("---")
 
@@ -845,19 +888,25 @@ elif page == "💰 Balance & AUM":
 
     with col1:
         st.subheader("AUM Distribution by Bucket")
-        aum_summary = df_balance.groupby('aum_bucket').agg({
-            'customer_id': 'count',
-            'aum_total': 'sum'
-        }).rename(columns={'customer_id': 'count'}).reset_index()
-        fig = px.bar(aum_summary, x='aum_bucket', y='aum_total',
-                     color='aum_bucket', color_discrete_sequence=px.colors.qualitative.Vivid)
+        aum_summary = (
+            df_balance.groupby("aum_bucket")
+            .agg({"customer_id": "count", "aum_total": "sum"})
+            .rename(columns={"customer_id": "count"})
+            .reset_index()
+        )
+        fig = px.bar(
+            aum_summary,
+            x="aum_bucket",
+            y="aum_total",
+            color="aum_bucket",
+            color_discrete_sequence=px.colors.qualitative.Vivid,
+        )
         fig.update_layout(xaxis_title="AUM Bucket", yaxis_title="Total AUM (₫)")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("AUM Distribution")
-        fig = px.histogram(df_balance, x='aum_total', nbins=50,
-                           color_discrete_sequence=['#3498db'])
+        fig = px.histogram(df_balance, x="aum_total", nbins=50, color_discrete_sequence=["#3498db"])
         fig.update_layout(xaxis_title="AUM (₫)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -865,9 +914,8 @@ elif page == "💰 Balance & AUM":
     st.markdown("---")
     st.subheader("Balance Details")
     st.dataframe(
-        df_balance[['customer_id', 'total_account_balance', 'avg_account_balance',
-                    'aum_total', 'aum_bucket']],
-        use_container_width=True
+        df_balance[["customer_id", "total_account_balance", "avg_account_balance", "aum_total", "aum_bucket"]],
+        use_container_width=True,
     )
 
 # =============================================================================
@@ -893,17 +941,15 @@ elif page == "💳 Card Analytics":
 
     with col1:
         st.subheader("Card Distribution")
-        card_counts = df_card['total_cards'].value_counts().head(10).reset_index()
-        card_counts.columns = ['cards', 'count']
-        fig = px.bar(card_counts, x='cards', y='count',
-                     color_discrete_sequence=['#9b59b6'])
+        card_counts = df_card["total_cards"].value_counts().head(10).reset_index()
+        card_counts.columns = ["cards", "count"]
+        fig = px.bar(card_counts, x="cards", y="count", color_discrete_sequence=["#9b59b6"])
         fig.update_layout(xaxis_title="Number of Cards", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("Card Transaction Volume")
-        fig = px.histogram(df_card, x='total_card_txn_amount_30d', nbins=30,
-                           color_discrete_sequence=['#e67e22'])
+        fig = px.histogram(df_card, x="total_card_txn_amount_30d", nbins=30, color_discrete_sequence=["#e67e22"])
         fig.update_layout(xaxis_title="Card Transaction Amount (₫)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -911,9 +957,17 @@ elif page == "💳 Card Analytics":
     st.markdown("---")
     st.subheader("Card Details")
     st.dataframe(
-        df_card[['customer_id', 'total_cards', 'cnt_credit_active', 'cnt_debit_active',
-                'total_card_txn_count_30d', 'total_card_txn_amount_30d']],
-        use_container_width=True
+        df_card[
+            [
+                "customer_id",
+                "total_cards",
+                "cnt_credit_active",
+                "cnt_debit_active",
+                "total_card_txn_count_30d",
+                "total_card_txn_amount_30d",
+            ]
+        ],
+        use_container_width=True,
     )
 
 # =============================================================================
@@ -939,15 +993,13 @@ elif page == "📊 Transaction Analytics":
 
     with col1:
         st.subheader("Transaction Count Distribution")
-        fig = px.histogram(df_txn, x='total_txn_count_30d', nbins=30,
-                           color_discrete_sequence=['#1abc9c'])
+        fig = px.histogram(df_txn, x="total_txn_count_30d", nbins=30, color_discrete_sequence=["#1abc9c"])
         fig.update_layout(xaxis_title="Transaction Count (30d)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
         st.subheader("Transaction Amount Distribution")
-        fig = px.histogram(df_txn, x='total_txn_amount_30d', nbins=30,
-                           color_discrete_sequence=['#e74c3c'])
+        fig = px.histogram(df_txn, x="total_txn_amount_30d", nbins=30, color_discrete_sequence=["#e74c3c"])
         fig.update_layout(xaxis_title="Transaction Amount (₫)", yaxis_title="Count")
         st.plotly_chart(fig, use_container_width=True)
 
@@ -955,9 +1007,17 @@ elif page == "📊 Transaction Analytics":
     st.markdown("---")
     st.subheader("Transaction Details")
     st.dataframe(
-        df_txn[['customer_id', 'total_txn_count_30d', 'total_txn_amount_30d',
-               'acct_txn_count_30d', 'card_txn_count_30d', 'last_txn_date']],
-        use_container_width=True
+        df_txn[
+            [
+                "customer_id",
+                "total_txn_count_30d",
+                "total_txn_amount_30d",
+                "acct_txn_count_30d",
+                "card_txn_count_30d",
+                "last_txn_date",
+            ]
+        ],
+        use_container_width=True,
     )
 
 # =============================================================================
@@ -977,7 +1037,7 @@ elif page == "📋 Raw Data":
         "customer_balance_summary_current",
         "customer_transaction_summary_current",
         "customer_product_summary_current",
-        "customer_card_summary_current"
+        "customer_card_summary_current",
     ]
 
     selected_table = st.selectbox("Select Table", table_options)
@@ -1006,9 +1066,7 @@ elif page == "📋 Raw Data":
         if filter_cols:
             filter_col = st.selectbox("Filter Column", filter_cols)
             filter_values = st.multiselect(
-                "Filter Values",
-                options=df[filter_col].unique(),
-                default=df[filter_col].unique()[:5]
+                "Filter Values", options=df[filter_col].unique(), default=df[filter_col].unique()[:5]
             )
             if filter_values:
                 df = df[df[filter_col].isin(filter_values)]
@@ -1032,30 +1090,22 @@ elif page == "📋 Raw Data":
 
     with col1:
         csv = df.to_csv(index=False)
-        st.download_button(
-            label="📥 Download CSV",
-            data=csv,
-            file_name=f"{selected_table}.csv",
-            mime="text/csv"
-        )
+        st.download_button(label="📥 Download CSV", data=csv, file_name=f"{selected_table}.csv", mime="text/csv")
 
     with col2:
         excel_buffer = io.BytesIO()
-        df.to_excel(excel_buffer, index=False, engine='openpyxl')
+        df.to_excel(excel_buffer, index=False, engine="openpyxl")
         st.download_button(
             label="📥 Download Excel",
             data=excel_buffer.getvalue(),
             file_name=f"{selected_table}.xlsx",
-            mime="application/vnd.ms-excel"
+            mime="application/vnd.ms-excel",
         )
 
     with col3:
-        json = df.to_json(orient='records', indent=2)
+        json = df.to_json(orient="records", indent=2)
         st.download_button(
-            label="📥 Download JSON",
-            data=json,
-            file_name=f"{selected_table}.json",
-            mime="application/json"
+            label="📥 Download JSON", data=json, file_name=f"{selected_table}.json", mime="application/json"
         )
 
 # =============================================================================

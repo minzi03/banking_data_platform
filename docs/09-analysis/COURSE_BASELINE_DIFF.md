@@ -85,11 +85,11 @@ Repo hiện tại: 221 dòng   (+160%)
 
 ```python
 def run_gold_job(spark, config, cob_dt, logger):
-    target   = get_target_table(config)
+    target = get_target_table(config)
     job_type = config["job"]["type"]
 
-    result_df = load_source_df(spark, config, cob_dt)     # ← chạy SQL
-    result_df.writeTo(target).overwritePartitions()       # ← ghi thẳng
+    result_df = load_source_df(spark, config, cob_dt)  # ← chạy SQL
+    result_df.writeTo(target).overwritePartitions()  # ← ghi thẳng
 ```
 
 Không kiểm tra snapshot nguồn. Không kiểm tra kết quả rỗng. Không kiểm tra bảng đích tồn tại.
@@ -97,10 +97,10 @@ Không kiểm tra snapshot nguồn. Không kiểm tra kết quả rỗng. Không
 ### 3.2 Repo hiện tại — ba lớp bảo vệ trước khi ghi
 
 ```python
-assert_source_snapshots(spark, config, cob_dt, logger)   # ① partition nguồn có tồn tại?
+assert_source_snapshots(spark, config, cob_dt, logger)  # ① partition nguồn có tồn tại?
 result_df = load_source_df(spark, config, cob_dt)
-assert_non_empty(result_df, config, cob_dt, logger)      # ② kết quả có rỗng không?
-if not table_exists(spark, target):                      # ③ bảng đích có tồn tại?
+assert_non_empty(result_df, config, cob_dt, logger)  # ② kết quả có rỗng không?
+if not table_exists(spark, target):  # ③ bảng đích có tồn tại?
     create_iceberg_table_if_not_exists(result_df, target, logger)
 result_df.writeTo(target).overwritePartitions()
 optimize_written_partition(spark, target, cob_dt, job_type, logger)  # ④ tối ưu đọc
@@ -158,8 +158,9 @@ Lab xử lý ở **tầng ingest**, với comment thừa nhận đây là workar
 
 ```python
 # Debezium coi TIMESTAMP(noTZ) của Postgres là UTC, nhưng thực tế data là giờ VN (UTC+7).
-to_utc_timestamp((col("rec.updated_at")/lit(1_000_000)).cast("timestamp"),
-                 "Asia/Ho_Chi_Minh").alias("source_updated_at")
+to_utc_timestamp((col("rec.updated_at") / lit(1_000_000)).cast("timestamp"), "Asia/Ho_Chi_Minh").alias(
+    "source_updated_at"
+)
 ```
 
 Repo xử lý ở **tầng business date**, có invariant cưỡng chế:

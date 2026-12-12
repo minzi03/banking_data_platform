@@ -16,6 +16,8 @@ kafka:
 # Watermark 10 phút: chấp nhận event đến trễ tới 10 phút; quá ngưỡng đó event
 # bị coi là quá cũ (không dedup, không còn tính là đúng giờ).
 dedup:
+  # Giữ lại các phiên bản khác nhau của cùng một giao dịch.
+  fingerprint_payload: true
   watermark_delay: "10 minutes"
   keys:
     - transaction_id

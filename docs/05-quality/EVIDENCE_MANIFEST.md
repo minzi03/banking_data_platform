@@ -55,9 +55,12 @@ chẩn đoán cục bộ, không phải sản phẩm.
 `verified` **chỉ** cấp cho `--scope full`:
 
 ```python
-if errors:                    status = "failed"
-elif scope_name != "full":    status = f"verified_{scope_name}"   # verified_batch
-else:                         status = "warning" if warnings else "verified"
+if errors:
+    status = "failed"
+elif scope_name != "full":
+    status = f"verified_{scope_name}"  # verified_batch
+else:
+    status = "warning" if warnings else "verified"
 ```
 
 Một lượt batch sạch là `verified_batch`, không phải bằng chứng toàn platform.

@@ -3,6 +3,7 @@
 Add Trino database connection to Apache Superset.
 Called by init.sh during first startup.
 """
+
 import logging
 import os
 import time
@@ -45,6 +46,7 @@ def add_trino_connection():
         app = create_app()
         with app.app_context():
             from superset.extensions import db as meta_db
+
             # Superset 3.1.3 đặt hàm này ở superset.utils.database, không ở utils.core.
             from superset.utils.database import get_or_create_db
 

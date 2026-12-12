@@ -26,13 +26,13 @@
 from datetime import timedelta
 
 import pendulum
+from cob_dt import COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
-
-from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
-from cob_dt import COB_DT
 
 # ─── Constants ────────────────────────────────────────────────────────────────
 DAG_ID = "dbt_serving_publish"
@@ -77,7 +77,6 @@ with DAG(
     max_active_runs=1,
     tags=["dbt", "serving", "trino", "production"],
 ) as dag:
-
     start = make_start_flag_task("dag_start", DAG_ID, "serving", dag, cob_dt=DATA_COB_DT)
 
     # ── 1. Chờ Gold của ĐÚNG cob_dt này hoàn tất ─────────────────────────────
@@ -104,10 +103,7 @@ with DAG(
     # bảng Gold thật nên bắt được cả sai catalog lẫn source rỗng.
     validate_gold_sources = BashOperator(
         task_id="validate_gold_sources",
-        bash_command=(
-            f'{DBT_EXEC} "cd {DBT_DIR} && '
-            'dbt test --target docker --select assert_gold_source_reachable"'
-        ),
+        bash_command=(f'{DBT_EXEC} "cd {DBT_DIR} && dbt test --target docker --select assert_gold_source_reachable"'),
         dag=dag,
     )
 
@@ -118,8 +114,8 @@ with DAG(
     dbt_build_serving = BashOperator(
         task_id="dbt_build_serving",
         bash_command=(
-            f"{DBT_EXEC} \"cd {DBT_DIR} && dbt build --target docker "
-            f"--select serving --vars '{{\\\"cob_dt\\\": \\\"{DATA_COB_DT}\\\"}}'\""
+            f'{DBT_EXEC} "cd {DBT_DIR} && dbt build --target docker '
+            f'--select serving --vars \'{{\\"cob_dt\\": \\"{DATA_COB_DT}\\"}}\'"'
         ),
         dag=dag,
     )
@@ -133,9 +129,7 @@ with DAG(
     # ── 4. Cờ SERVING_COMPLETE ───────────────────────────────────────────────
     # Chỉ được ghi khi dbt build exit 0 (mặc định trigger_rule=all_success).
     # Downstream (Superset refresh, manifest verification...) dựa vào cờ này.
-    serving_complete = make_end_flag_task(
-        "serving_complete", SERVING_COMPLETE_FLAG, "serving", dag, cob_dt=DATA_COB_DT
-    )
+    serving_complete = make_end_flag_task("serving_complete", SERVING_COMPLETE_FLAG, "serving", dag, cob_dt=DATA_COB_DT)
 
     end = EmptyOperator(task_id="end", dag=dag)
 

@@ -6,16 +6,16 @@ Results written to lakehouse.quarantine.*
 
 from datetime import timedelta
 
+import pendulum
+from cob_dt import COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
-import pendulum
 
-from etl_flag import make_start_flag_task, make_end_flag_task, upstream_success_sql
-from cob_dt import COB_DT
-
-DAG_ID              = "ops_quarantine_dag"
-APPLICATION_PATH    = "/opt/project/code_etl/shared/ops/quarantine.py"
+DAG_ID = "ops_quarantine_dag"
+APPLICATION_PATH = "/opt/project/code_etl/shared/ops/quarantine.py"
 POSTGRES_ETL_CONN_ID = "postgres-etl"
 
 DEFAULT_ARGS = {
@@ -64,7 +64,7 @@ wait_gold = SqlSensor(
 # Flag tasks
 # ---------------------------------------------------------------------------
 start = make_start_flag_task("start", DAG_ID, "ops", dag, cob_dt=COB_DT)
-end   = make_end_flag_task("end", DAG_ID, "ops", dag, cob_dt=COB_DT)
+end = make_end_flag_task("end", DAG_ID, "ops", dag, cob_dt=COB_DT)
 
 # ---------------------------------------------------------------------------
 # Quarantine Check Tasks — BashOperator + docker exec

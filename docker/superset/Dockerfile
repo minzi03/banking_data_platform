@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir \
 COPY superset_config.py /app/pythonpath/superset_config.py
 COPY init.sh /app/docker/init.sh
 COPY add_trino_connection.py /app/docker/superset/add_trino_connection.py
+COPY import_dashboards.py /app/docker/superset/import_dashboards.py
 
 # Make init script executable
 RUN chmod +x /app/docker/init.sh

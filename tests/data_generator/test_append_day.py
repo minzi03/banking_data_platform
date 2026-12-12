@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import types
 from datetime import date
 from pathlib import Path
 
@@ -41,6 +42,46 @@ def test_reference_number_follows_the_new_id():
 
 def test_other_columns_are_copied_unchanged():
     assert "\n       card_id,\n" in SQL and "\n       txn_amount,\n" in SQL
+
+
+def test_postgres_port_env_is_parsed_as_an_integer(monkeypatch):
+    monkeypatch.setenv("POSTGRES_USER", "test-user")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test-password")
+    monkeypatch.setenv("POSTGRES_PORT", "5544")
+    monkeypatch.setattr(sys, "argv", ["append_day.py", "--day", "2026-09-30"])
+    monkeypatch.setattr(append_day.logging, "basicConfig", lambda **kwargs: None)
+
+    # Psycopg receives the argparse-converted integer default from the environment string.
+    captured = {}
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+        def close(self):
+            pass
+
+    def connect(**kwargs):
+        captured.update(kwargs)
+        return Connection()
+
+    monkeypatch.setitem(sys.modules, "psycopg2", types.SimpleNamespace(connect=connect))
+    monkeypatch.setattr(append_day, "TABLES", {})
+    append_day.main()
+    assert captured["port"] == 5544
 
 
 def test_every_transaction_table_is_covered():

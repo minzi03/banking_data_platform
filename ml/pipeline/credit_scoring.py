@@ -15,22 +15,27 @@ Usage:
     python credit_scoring.py --cob_dt 2025-06-30
 """
 
-import os
-import logging
 import argparse
+import logging
+import os
 
 import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
-from trino.dbapi import connect
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import (
-    accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, confusion_matrix, classification_report
-)
-from sklearn.preprocessing import LabelEncoder, StandardScaler
 import xgboost as xgb
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from trino.dbapi import connect
 
 # ── Logging ─────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO)
@@ -125,36 +130,20 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df["gender_encoded"] = le_gender.fit_transform(df["gender"].fillna("Unknown"))
 
     # Feature engineering
-    df["debt_to_asset_ratio"] = np.where(
-        df["aum_total"] > 0,
-        df["total_loan_outstanding"] / df["aum_total"],
-        0
-    )
+    df["debt_to_asset_ratio"] = np.where(df["aum_total"] > 0, df["total_loan_outstanding"] / df["aum_total"], 0)
 
-    df["txn_velocity"] = np.where(
-        df["days_since_last_txn"] > 0,
-        df["txn_count_30d"] / df["days_since_last_txn"],
-        0
-    )
+    df["txn_velocity"] = np.where(df["days_since_last_txn"] > 0, df["txn_count_30d"] / df["days_since_last_txn"], 0)
 
-    df["avg_txn_amount"] = np.where(
-        df["txn_count_30d"] > 0,
-        df["txn_amount_30d"] / df["txn_count_30d"],
-        0
-    )
+    df["avg_txn_amount"] = np.where(df["txn_count_30d"] > 0, df["txn_amount_30d"] / df["txn_count_30d"], 0)
 
-    df["product_diversity"] = (
-        df["has_credit_card"] + df["has_savings"] + df["has_loan"]
-    )
+    df["product_diversity"] = df["has_credit_card"] + df["has_savings"] + df["has_loan"]
 
     # Target variable: credit risk (simplified - based on loan default patterns)
     # In production, this would come from actual loan performance data
     df["credit_risk"] = np.where(
-        (df["total_loan_outstanding"] > 0) &
-        (df["days_since_last_txn"] > 60) &
-        (df["debt_to_asset_ratio"] > 0.8),
+        (df["total_loan_outstanding"] > 0) & (df["days_since_last_txn"] > 60) & (df["debt_to_asset_ratio"] > 0.8),
         1,  # High risk
-        0   # Low risk
+        0,  # Low risk
     )
 
     return df
@@ -168,12 +157,25 @@ def train_model(df: pd.DataFrame, cob_dt: str):
 
     # Select features
     feature_columns = [
-        "age", "total_accounts", "total_cards", "total_loans",
-        "total_deposit_balance", "total_loan_outstanding", "aum_total",
-        "txn_count_30d", "txn_amount_30d", "days_since_last_txn",
-        "interaction_count_90d", "rfm_recency_score", "rfm_frequency_score",
-        "rfm_monetary_score", "segment_encoded", "gender_encoded",
-        "debt_to_asset_ratio", "txn_velocity", "avg_txn_amount",
+        "age",
+        "total_accounts",
+        "total_cards",
+        "total_loans",
+        "total_deposit_balance",
+        "total_loan_outstanding",
+        "aum_total",
+        "txn_count_30d",
+        "txn_amount_30d",
+        "days_since_last_txn",
+        "interaction_count_90d",
+        "rfm_recency_score",
+        "rfm_frequency_score",
+        "rfm_monetary_score",
+        "segment_encoded",
+        "gender_encoded",
+        "debt_to_asset_ratio",
+        "txn_velocity",
+        "avg_txn_amount",
         "product_diversity",
     ]
 
@@ -181,9 +183,7 @@ def train_model(df: pd.DataFrame, cob_dt: str):
     y = df["credit_risk"]
 
     # Split data
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
     # Scale features
     scaler = StandardScaler()
@@ -202,7 +202,8 @@ def train_model(df: pd.DataFrame, cob_dt: str):
     )
 
     model.fit(
-        X_train_scaled, y_train,
+        X_train_scaled,
+        y_train,
         eval_set=[(X_test_scaled, y_test)],
         verbose=False,
     )
@@ -245,7 +246,7 @@ def train_model(df: pd.DataFrame, cob_dt: str):
         mlflow.log_metric("auc_roc", auc)
 
         # Log feature importance
-        importance = dict(zip(feature_columns, model.feature_importances_))
+        importance = dict(zip(feature_columns, model.feature_importances_, strict=True))
         mlflow.log_dict(importance, "feature_importance.json")
 
         # Log model
@@ -270,13 +271,17 @@ def train_model(df: pd.DataFrame, cob_dt: str):
         logger.info("MLflow Run ID: %s", run_id)
         logger.info("Model registered as: %s", MODEL_NAME)
 
-    return model, scaler, {
-        "accuracy": accuracy,
-        "precision": precision,
-        "recall": recall,
-        "f1_score": f1,
-        "auc_roc": auc,
-    }
+    return (
+        model,
+        scaler,
+        {
+            "accuracy": accuracy,
+            "precision": precision,
+            "recall": recall,
+            "f1_score": f1,
+            "auc_roc": auc,
+        },
+    )
 
 
 def main():

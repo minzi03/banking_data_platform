@@ -33,7 +33,7 @@ trễ hơn watermark bị coi là "quá cũ", không dedup nữa nhưng cũng kh
 
     stream_df
       .withWatermark(event_time, delay)        # 1. khai event time + độ trễ
-      .dropDuplicatesWithinWatermark([pk])     # 2. dedup trong phạm vi watermark
+      .dropDuplicatesWithinWatermark(event_keys)     # 2. dedup trong phạm vi watermark
       .writeStream.foreachBatch(...)           # 3. ghi
 
 Watermark PHẢI đặt trước dedup. Nếu đảo, watermark không có tác dụng chặn state
@@ -42,7 +42,7 @@ của dedup và job vẫn phình bộ nhớ.
 ## Cấu hình (tuỳ chọn trong YAML)
 
     dedup:
-      event_time_column: __cdc_ts                 # cột event time (micro-giây → ts)
+      fingerprint_payload: true                  # phân biệt các lần thay đổi cùng khoá
       watermark_delay: "10 minutes"               # độ trễ chấp nhận
       keys: [transaction_id]                      # khoá nghiệp vụ để chống trùng
 
@@ -100,10 +100,9 @@ def apply_watermark_and_dedup(
 
     # `__ts_ms` nằm trong payload JSON của Debezium (milisecond, UTC).
     # Ở đây stream_df vẫn là Kafka frame thô → trích từ `value`.
-    ts_ms = F.get_json_object(F.col("value").cast("string"), "$.payload.__ts_ms")
     df = stream_df.withColumn(
         DEFAULT_EVENT_TIME_COLUMN,
-        F.to_timestamp(F.from_unixtime(ts_ms.cast("double") / 1000)),
+        F.timestamp_millis(F.expr("try_cast(get_json_object(cast(value as string), '$.payload.__ts_ms') as bigint)")),
     )
 
     df = df.withWatermark(DEFAULT_EVENT_TIME_COLUMN, delay)
@@ -113,7 +112,14 @@ def apply_watermark_and_dedup(
     key_cols = []
     for key in keys:
         col_name = f"__dedup_{key}"
-        df = df.withColumn(col_name, F.get_json_object(F.col("value").cast("string"), f"$.payload.{key}"))
+        identity = F.get_json_object(F.col("value").cast("string"), f"$.payload.{key}")
+        if dedup_cfg.get("fingerprint_payload") and not key_cols:
+            # Include the entire event (op, timestamp and row image), even for
+            # two updates in one millisecond. Kafka offsets change on replay.
+            # Keep the same number and type of state keys for checkpoint recovery.
+            payload = F.get_json_object(F.col("value").cast("string"), "$.payload")
+            identity = F.sha2(F.coalesce(payload, F.col("value").cast("string")), 256)
+        df = df.withColumn(col_name, identity)
         key_cols.append(col_name)
 
     return df.dropDuplicatesWithinWatermark(key_cols)

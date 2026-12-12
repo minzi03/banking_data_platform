@@ -1,9 +1,10 @@
+"""Core Banking Generator — 8 tables.
+
+Generates realistic data for branch, product, customer, account, deposit, loan,
+txn_account, and employee.
+"""
+
 from __future__ import annotations
-"""
-Core Banking Generator — 8 tables
-Generates realistic banking data for: branch, product, customer, account,
-deposit, loan, txn_account, employee
-"""
 
 import random
 from datetime import datetime, timedelta
@@ -13,47 +14,190 @@ from .timeline import business_to_utc, shift, shift_dt
 
 # Vietnamese names — expanded pool for 10K+ customer uniqueness
 FIRST_NAMES_MALE = [
-    "Nguyen Van", "Tran Minh", "Le Hong", "Pham Duc", "Hoang Anh",
-    "Vo Thanh", "Phan Tuan", "Do Minh", "Ngo Quoc", "Dang Khoa",
-    "Bui Van", "Duong Ngoc", "Ly Hai", "Ho Thanh", "Nguyen Xuan",
-    "Nguyen Tien", "Tran Ngoc", "Le Trung", "Pham Hieu", "Hoang Nam",
-    "Vo Dinh", "Phan Duc", "Do Quang", "Ngo Anh", "Dang Ba",
-    "Bui Duc", "Duong Tuan", "Ly Minh", "Ho Ngoc", "Nguyen The",
-    "Tran Duc", "Le Duy", "Pham Tien", "Hoang Duc", "Vo Xuan",
-    "Phan Hoang", "Do Anh", "Ngo Van", "Dang Trung", "Bui Anh",
-    "Duong Van", "Ly Duc", "Ho Tuan", "Nguyen Phuc", "Tran Khoi",
-    "Le Son", "Pham Phuong", "Hoang Long", "Vo Quoc", "Phan Ngoc",
+    "Nguyen Van",
+    "Tran Minh",
+    "Le Hong",
+    "Pham Duc",
+    "Hoang Anh",
+    "Vo Thanh",
+    "Phan Tuan",
+    "Do Minh",
+    "Ngo Quoc",
+    "Dang Khoa",
+    "Bui Van",
+    "Duong Ngoc",
+    "Ly Hai",
+    "Ho Thanh",
+    "Nguyen Xuan",
+    "Nguyen Tien",
+    "Tran Ngoc",
+    "Le Trung",
+    "Pham Hieu",
+    "Hoang Nam",
+    "Vo Dinh",
+    "Phan Duc",
+    "Do Quang",
+    "Ngo Anh",
+    "Dang Ba",
+    "Bui Duc",
+    "Duong Tuan",
+    "Ly Minh",
+    "Ho Ngoc",
+    "Nguyen The",
+    "Tran Duc",
+    "Le Duy",
+    "Pham Tien",
+    "Hoang Duc",
+    "Vo Xuan",
+    "Phan Hoang",
+    "Do Anh",
+    "Ngo Van",
+    "Dang Trung",
+    "Bui Anh",
+    "Duong Van",
+    "Ly Duc",
+    "Ho Tuan",
+    "Nguyen Phuc",
+    "Tran Khoi",
+    "Le Son",
+    "Pham Phuong",
+    "Hoang Long",
+    "Vo Quoc",
+    "Phan Ngoc",
 ]
 FIRST_NAMES_FEMALE = [
-    "Nguyen Thi", "Tran Thi", "Le Thi", "Pham Thi", "Hoang Thi",
-    "Vo Thi", "Phan Thi", "Do Thi", "Ngo Thi", "Dang Thi",
-    "Bui Thi", "Duong Thi", "Ly Thi", "Ho Thi", "Nguyen Mai",
-    "Nguyen Thanh", "Tran Thanh", "Le Thanh", "Pham Thanh", "Hoang Thanh",
-    "Vo Ngoc", "Phan Ngoc", "Do Ngoc", "Ngo Thanh", "Dang Ngoc",
-    "Bui Ngoc", "Duong Thanh", "Ly Thi Mai", "Ho Ngoc", "Nguyen Cam",
-    "Tran Cam", "Le Ha", "Pham Ha", "Hoang Lan", "Vo Lan",
-    "Phan Lan", "Do Linh", "Ngo Linh", "Dang Ha", "Bui Lan",
-    "Duong Linh", "Ly Ha", "Ho Mai", "Nguyen Oanh", "Tran Oanh",
-    "Le Quynh", "Pham Quynh", "Hoang Trang", "Vo Trang", "Phan Trang",
+    "Nguyen Thi",
+    "Tran Thi",
+    "Le Thi",
+    "Pham Thi",
+    "Hoang Thi",
+    "Vo Thi",
+    "Phan Thi",
+    "Do Thi",
+    "Ngo Thi",
+    "Dang Thi",
+    "Bui Thi",
+    "Duong Thi",
+    "Ly Thi",
+    "Ho Thi",
+    "Nguyen Mai",
+    "Nguyen Thanh",
+    "Tran Thanh",
+    "Le Thanh",
+    "Pham Thanh",
+    "Hoang Thanh",
+    "Vo Ngoc",
+    "Phan Ngoc",
+    "Do Ngoc",
+    "Ngo Thanh",
+    "Dang Ngoc",
+    "Bui Ngoc",
+    "Duong Thanh",
+    "Ly Thi Mai",
+    "Ho Ngoc",
+    "Nguyen Cam",
+    "Tran Cam",
+    "Le Ha",
+    "Pham Ha",
+    "Hoang Lan",
+    "Vo Lan",
+    "Phan Lan",
+    "Do Linh",
+    "Ngo Linh",
+    "Dang Ha",
+    "Bui Lan",
+    "Duong Linh",
+    "Ly Ha",
+    "Ho Mai",
+    "Nguyen Oanh",
+    "Tran Oanh",
+    "Le Quynh",
+    "Pham Quynh",
+    "Hoang Trang",
+    "Vo Trang",
+    "Phan Trang",
 ]
 LAST_NAMES = [
-    "An", "Bao", "Cam", "Chieu", "Cuong", "Dung", "Duc", "Duy",
-    "Giang", "Ha", "Hai", "Hien", "Hoang", "Huong", "Huy",
-    "Khanh", "Kien", "Khoa", "Lam", "Lan", "Linh", "Long",
-    "Mai", "Minh", "My", "Nga", "Nghia", "Ngoc", "Nhat",
-    "Oanh", "Phong", "Phuong", "Quan", "Quoc", "Quynh",
-    "Son", "Son", "Suong", "Tam", "Thao", "Thu", "Thuy",
-    "Tien", "Tra", "Tram", "Trang", "Tuyen", "Tuyet",
-    "Uyen", "Yen", "Yen",
+    "An",
+    "Bao",
+    "Cam",
+    "Chieu",
+    "Cuong",
+    "Dung",
+    "Duc",
+    "Duy",
+    "Giang",
+    "Ha",
+    "Hai",
+    "Hien",
+    "Hoang",
+    "Huong",
+    "Huy",
+    "Khanh",
+    "Kien",
+    "Khoa",
+    "Lam",
+    "Lan",
+    "Linh",
+    "Long",
+    "Mai",
+    "Minh",
+    "My",
+    "Nga",
+    "Nghia",
+    "Ngoc",
+    "Nhat",
+    "Oanh",
+    "Phong",
+    "Phuong",
+    "Quan",
+    "Quoc",
+    "Quynh",
+    "Son",
+    "Son",
+    "Suong",
+    "Tam",
+    "Thao",
+    "Thu",
+    "Thuy",
+    "Tien",
+    "Tra",
+    "Tram",
+    "Trang",
+    "Tuyen",
+    "Tuyet",
+    "Uyen",
+    "Yen",
+    "Yen",
 ]
 CITIES = [
-    "Hanoi", "HCM", "Da Nang", "Hai Phong", "Can Tho",
-    "Bien Hoa", "Nha Trang", "Vung Tau", "Hue", "Quy Nhon",
+    "Hanoi",
+    "HCM",
+    "Da Nang",
+    "Hai Phong",
+    "Can Tho",
+    "Bien Hoa",
+    "Nha Trang",
+    "Vung Tau",
+    "Hue",
+    "Quy Nhon",
 ]
 DISTRICTS = [
-    "District 1", "District 2", "District 3", "District 4", "District 5",
-    "District 7", "District 10", "District 12", "Binh Thanh", "Tan Binh",
-    "Phu Nhuan", "Go Vap", "Thu Duc", "Nha Be", "Binh Chanh",
+    "District 1",
+    "District 2",
+    "District 3",
+    "District 4",
+    "District 5",
+    "District 7",
+    "District 10",
+    "District 12",
+    "Binh Thanh",
+    "Tan Binh",
+    "Phu Nhuan",
+    "Go Vap",
+    "Thu Duc",
+    "Nha Be",
+    "Binh Chanh",
 ]
 CHANNELS = ["BRANCH", "ATM", "INTERNET_BANKING", "MOBILE_BANKING", "POS"]
 TXN_TYPES = ["DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
@@ -68,10 +212,30 @@ REGION_CITIES = {
 
 # City → districts mapping (realistic Vietnamese districts)
 CITY_DISTRICTS = {
-    "Hanoi": ["Ba Dinh", "Hoan Kiem", "Hai Ba Trung", "Dong Da", "Cau Giay",
-              "Thanh Xuan", "Ha Dong", "Long Bien", "Nam Tu Liem", "Bac Tu Liem"],
-    "HCM": ["District 1", "District 3", "District 5", "Binh Thanh", "Tan Binh",
-            "Phu Nhuan", "Thu Duc", "Go Vap", "District 7", "Nha Be"],
+    "Hanoi": [
+        "Ba Dinh",
+        "Hoan Kiem",
+        "Hai Ba Trung",
+        "Dong Da",
+        "Cau Giay",
+        "Thanh Xuan",
+        "Ha Dong",
+        "Long Bien",
+        "Nam Tu Liem",
+        "Bac Tu Liem",
+    ],
+    "HCM": [
+        "District 1",
+        "District 3",
+        "District 5",
+        "Binh Thanh",
+        "Tan Binh",
+        "Phu Nhuan",
+        "Thu Duc",
+        "Go Vap",
+        "District 7",
+        "Nha Be",
+    ],
     "Da Nang": ["Hai Chau", "Thanh Khe", "Son Tra", "Ngu Hanh Son", "Lien Chieu"],
     "Hai Phong": ["Hong Bang", "Le Chan", "Ngo Quyen", "Hai An", "Toan Thang"],
     "Can Tho": ["Ninh Kieu", "Binh Thuy", "Cai Rang", "O Mon", "Thot Not"],
@@ -109,18 +273,20 @@ def generate_branches(count: int, config: dict) -> list[tuple]:
         open_date = _random_date(shift("2000-01-01"), shift("2024-12-31"))
         manager = _random_name("M") if random.random() < 0.8 else None
 
-        rows.append((
-            code,
-            f"Chi nhanh {city} {district}",
-            region,
-            city,
-            district,
-            f"{random.randint(1, 200)} {random.choice(['Le Loi', 'Nguyen Hue', 'Tran Hung Dao', 'Le Duan', 'Vo Thi Sau'])}, {district}",
-            manager,
-            open_date,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                code,
+                f"Chi nhanh {city} {district}",
+                region,
+                city,
+                district,
+                f"{random.randint(1, 200)} {random.choice(['Le Loi', 'Nguyen Hue', 'Tran Hung Dao', 'Le Duan', 'Vo Thi Sau'])}, {district}",
+                manager,
+                open_date,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
@@ -130,21 +296,24 @@ def generate_products(config: dict) -> list[tuple]:
     products = config.get("products", [])
 
     for p in products:
-        rows.append((
-            p["code"],
-            p["name"],
-            p["group"],
-            p["type"],
-            p["currency"],
-            1,  # is_active
-            _random_date(shift("2015-01-01"), shift("2024-12-31")),
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                p["code"],
+                p["name"],
+                p["group"],
+                p["type"],
+                p["currency"],
+                1,  # is_active
+                _random_date(shift("2015-01-01"), shift("2024-12-31")),
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_customers(count: int, config: dict, branch_codes: list[str],
-                       branch_city_map: dict | None = None) -> list[tuple]:
+def generate_customers(
+    count: int, config: dict, branch_codes: list[str], branch_city_map: dict | None = None
+) -> list[tuple]:
     """
     Generate customer data with geographic consistency.
 
@@ -189,29 +358,32 @@ def generate_customers(count: int, config: dict, branch_codes: list[str],
         # Pick district from city
         city_districts_list = CITY_DISTRICTS.get(city, DEFAULT_DISTRICTS)
 
-        rows.append((
-            i,
-            cccd,
-            name,
-            gender,
-            dob,
-            phone,
-            email,
-            f"{random.randint(1, 100)} {random.choice(['Le Loi', 'Nguyen Hue', 'Tran Phu'])}",
-            city,
-            random.choice(city_districts_list),
-            branch,
-            segment,
-            kyc,
-            _random_date(shift("2015-01-01"), shift("2025-06-30")),
-            1 if random.random() < active_rate else 0,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                cccd,
+                name,
+                gender,
+                dob,
+                phone,
+                email,
+                f"{random.randint(1, 100)} {random.choice(['Le Loi', 'Nguyen Hue', 'Tran Phu'])}",
+                city,
+                random.choice(city_districts_list),
+                branch,
+                segment,
+                kyc,
+                _random_date(shift("2015-01-01"), shift("2025-06-30")),
+                1 if random.random() < active_rate else 0,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_accounts(count: int, config: dict, customer_ids: list[int],
-                      branch_codes: list[str], product_codes: list[str]) -> list[tuple]:
+def generate_accounts(
+    count: int, config: dict, customer_ids: list[int], branch_codes: list[str], product_codes: list[str]
+) -> list[tuple]:
     """Generate account data."""
     rows = []
     type_dist = config.get("account_type_distribution", {"CASA": 0.55, "TIME_DEPOSIT": 0.45})
@@ -231,10 +403,7 @@ def generate_accounts(count: int, config: dict, customer_ids: list[int],
         status = random.choices(statuses, weights=s_weights)[0]
         product = random.choice(deposit_products) if acc_type == "TIME_DEPOSIT" else "CASA001"
 
-        if acc_type == "CASA":
-            balance = random.randint(100000, 500000000)
-        else:
-            balance = random.randint(10000000, 1000000000)
+        balance = random.randint(100000, 500000000) if acc_type == "CASA" else random.randint(10000000, 1000000000)
 
         open_date = _random_date(shift("2018-01-01"), shift("2025-06-30"))
         close_date = None
@@ -245,25 +414,26 @@ def generate_accounts(count: int, config: dict, customer_ids: list[int],
             # AUM của Customer 360 cộng cả tiền trong tài khoản đã đóng (2026-09-30).
             balance = 0
 
-        rows.append((
-            i,
-            f"ACC{i:08d}",
-            cust_id,
-            product,
-            random.choice(branch_codes),
-            acc_type,
-            "VND",
-            balance,
-            open_date,
-            close_date,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                f"ACC{i:08d}",
+                cust_id,
+                product,
+                random.choice(branch_codes),
+                acc_type,
+                "VND",
+                balance,
+                open_date,
+                close_date,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_deposits(count: int, config: dict, customer_ids: list[int],
-                      product_codes: list[str]) -> list[tuple]:
+def generate_deposits(count: int, config: dict, customer_ids: list[int], product_codes: list[str]) -> list[tuple]:
     """Generate deposit (savings certificate) data."""
     rows = []
     terms = config.get("term_options", [1, 3, 6, 12, 24, 36])
@@ -285,30 +455,35 @@ def generate_deposits(count: int, config: dict, customer_ids: list[int],
         maturity_date = (open_dt + timedelta(days=term * 30)).strftime("%Y-%m-%d")
         status = random.choices(statuses, weights=s_weights)[0]
 
-        rows.append((
-            i,
-            None,  # account_id (standalone savings)
-            cust_id,
-            random.choice(sav_products) if sav_products else "SAV001",
-            principal,
-            rate,
-            term,
-            open_date,
-            maturity_date,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                None,  # account_id (standalone savings)
+                cust_id,
+                random.choice(sav_products) if sav_products else "SAV001",
+                principal,
+                rate,
+                term,
+                open_date,
+                maturity_date,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_loans(count: int, config: dict, customer_ids: list[int],
-                   branch_codes: list[str], product_codes: list[str]) -> list[tuple]:
+def generate_loans(
+    count: int, config: dict, customer_ids: list[int], branch_codes: list[str], product_codes: list[str]
+) -> list[tuple]:
     """Generate loan data."""
     rows = []
     amount_range = config.get("loan_amount_range", [10000000, 5000000000])
     rate_range = config.get("rate_range", [6.0, 15.0])
     terms = config.get("term_options", [6, 12, 24, 36, 60, 120])
-    status_dist = config.get("status_distribution", {"ACTIVE": 0.55, "CLOSED": 0.30, "OVERDUE": 0.10, "WRITTEN_OFF": 0.05})
+    status_dist = config.get(
+        "status_distribution", {"ACTIVE": 0.55, "CLOSED": 0.30, "OVERDUE": 0.10, "WRITTEN_OFF": 0.05}
+    )
 
     loan_products = [p for p in product_codes if p.startswith("LOAN")]
     statuses = list(status_dist.keys())
@@ -331,26 +506,34 @@ def generate_loans(count: int, config: dict, customer_ids: list[int],
         else:
             outstanding = round(amount * random.uniform(0.2, 0.95), 2)
 
-        rows.append((
-            i,
-            cust_id,
-            random.choice(loan_products) if loan_products else "LOAN001",
-            random.choice(branch_codes),
-            amount,
-            outstanding,
-            rate,
-            term,
-            disb_date,
-            mat_date,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                cust_id,
+                random.choice(loan_products) if loan_products else "LOAN001",
+                random.choice(branch_codes),
+                amount,
+                outstanding,
+                rate,
+                term,
+                disb_date,
+                mat_date,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_txn_account(count: int, config: dict, account_ids: list[int],
-                         customer_map: dict, account_balances: dict | None = None,
-                         start_id: int = 1, running_balances: dict | None = None) -> list[tuple]:
+def generate_txn_account(
+    count: int,
+    config: dict,
+    account_ids: list[int],
+    customer_map: dict,
+    account_balances: dict | None = None,
+    start_id: int = 1,
+    running_balances: dict | None = None,
+) -> list[tuple]:
     """
     Generate account transaction data with seasonal patterns and balance simulation.
 
@@ -374,8 +557,7 @@ def generate_txn_account(count: int, config: dict, account_ids: list[int],
     # làm high_value_flag gắn cờ 60% giao dịch.
     sample_amount = amount_sampler(
         config,
-        {"median": 2_000_000, "p99": 200_000_000,
-         "min": amount_range[0], "max": amount_range[1]},
+        {"median": 2_000_000, "p99": 200_000_000, "min": amount_range[0], "max": amount_range[1]},
     )
 
     txn_types = list(type_dist.keys())
@@ -416,21 +598,23 @@ def generate_txn_account(count: int, config: dict, account_ids: list[int],
         else:
             balance_after = round(random.uniform(100000, 500000000), 2)
 
-        rows.append((
-            i,
-            acct_id,
-            cust_id,
-            txn_date,
-            amount,
-            txn_type,
-            dc,
-            balance_after,
-            channel,
-            f"Transaction {txn_type}",
-            None,  # counter_account
-            txn_date,  # created_ts
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                acct_id,
+                cust_id,
+                txn_date,
+                amount,
+                txn_type,
+                dc,
+                balance_after,
+                channel,
+                f"Transaction {txn_type}",
+                None,  # counter_account
+                txn_date,  # created_ts
+                datetime.now(),
+            )
+        )
 
         if i % 100000 == 0:
             print(f"    ... {i:,}/{count:,} transactions generated")
@@ -455,16 +639,18 @@ def generate_employees(count: int, config: dict, branch_codes: list[str]) -> lis
         status = "ACTIVE" if random.random() < active_rate else "TERMINATED"
         hire_date = _random_date(shift("2010-01-01"), shift("2025-06-30"))
 
-        rows.append((
-            i,
-            name,
-            random.choice(branch_codes),
-            role,
-            hire_date,
-            salary,
-            status,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                name,
+                random.choice(branch_codes),
+                role,
+                hire_date,
+                salary,
+                status,
+                datetime.now(),
+            )
+        )
     return rows
 
 
@@ -599,7 +785,9 @@ def generate_loan_payments(loan_data: list[tuple], config: dict, start_payment_i
             # Don't exceed outstanding
             if principal_component > outstanding:
                 principal_component = round(outstanding, 2)
-                interest_component = round(monthly_payment - principal_component, 2) if monthly_payment > principal_component else 0
+                interest_component = (
+                    round(monthly_payment - principal_component, 2) if monthly_payment > principal_component else 0
+                )
 
             # Kết quả kỳ theo bucket DPD sau kỳ: ≥30 ngày = MISSED (không trả,
             # dư nợ giữ nguyên), 1–29 = LATE (trả muộn kèm phí), 0 = PAID.
@@ -626,22 +814,24 @@ def generate_loan_payments(loan_data: list[tuple], config: dict, start_payment_i
 
             payment_method = random.choices(payment_methods, weights=method_weights)[0]
 
-            rows.append((
-                payment_id,
-                loan_id,
-                payment_date.strftime("%Y-%m-%d"),
-                scheduled_amount,
-                amount_paid,
-                principal_component,
-                interest_component,
-                penalty,
-                outstanding,
-                days_late,
-                payment_method,
-                payment_status,
-                1 if payment_status == "LATE" else 0,  # late_payment_flag
-                datetime.now(),
-            ))
+            rows.append(
+                (
+                    payment_id,
+                    loan_id,
+                    payment_date.strftime("%Y-%m-%d"),
+                    scheduled_amount,
+                    amount_paid,
+                    principal_component,
+                    interest_component,
+                    penalty,
+                    outstanding,
+                    days_late,
+                    payment_method,
+                    payment_status,
+                    1 if payment_status == "LATE" else 0,  # late_payment_flag
+                    datetime.now(),
+                )
+            )
             payment_id += 1
 
         if payment_id % 50000 == 0:
@@ -650,8 +840,7 @@ def generate_loan_payments(loan_data: list[tuple], config: dict, start_payment_i
     return rows
 
 
-def generate_standing_orders(count: int, config: dict,
-                             account_ids: list[int], customer_map: dict) -> list[tuple]:
+def generate_standing_orders(count: int, config: dict, account_ids: list[int], customer_map: dict) -> list[tuple]:
     """
     Generate standing order (recurring payment) data.
 
@@ -687,8 +876,7 @@ def generate_standing_orders(count: int, config: dict,
     for i in range(1, count + 1):
         acct_id = random.choice(account_ids)
         cust_id = customer_map.get(acct_id, 1)
-        order_type = random.choices(["BILL_PAYMENT", "TRANSFER", "LOAN_PAYMENT"],
-                                    weights=[0.50, 0.30, 0.20])[0]
+        order_type = random.choices(["BILL_PAYMENT", "TRANSFER", "LOAN_PAYMENT"], weights=[0.50, 0.30, 0.20])[0]
         frequency = random.choices(freqs, weights=f_weights)[0]
         status = random.choices(statuses, weights=s_weights)[0]
 
@@ -704,15 +892,15 @@ def generate_standing_orders(count: int, config: dict,
             if "Dien" in beneficiary_name:
                 amount = round(random.uniform(200000, 3000000), 2)  # Electricity 200K-3M VND
             elif "Nuoc" in beneficiary_name:
-                amount = round(random.uniform(100000, 800000), 2)   # Water 100K-800K
+                amount = round(random.uniform(100000, 800000), 2)  # Water 100K-800K
             elif "Telecom" in beneficiary_name or "VNPT" in beneficiary_name:
-                amount = round(random.uniform(100000, 500000), 2)   # Internet/phone 100K-500K
+                amount = round(random.uniform(100000, 500000), 2)  # Internet/phone 100K-500K
             else:
                 amount = round(random.uniform(200000, 2000000), 2)  # Insurance 200K-2M
         elif order_type == "TRANSFER":
-            amount = round(random.uniform(1000000, 50000000), 2)    # Salary/transfer 1M-50M
+            amount = round(random.uniform(1000000, 50000000), 2)  # Salary/transfer 1M-50M
         else:  # LOAN_PAYMENT
-            amount = round(random.uniform(2000000, 30000000), 2)    # Loan payment 2M-30M
+            amount = round(random.uniform(2000000, 30000000), 2)  # Loan payment 2M-30M
 
         created_date = _random_date(shift("2022-01-01"), shift("2025-12-31"))
         created_dt = datetime.strptime(created_date, "%Y-%m-%d")
@@ -725,32 +913,32 @@ def generate_standing_orders(count: int, config: dict,
         else:  # MONTHLY
             next_execute = created_dt + timedelta(days=random.randint(1, 30))
 
-        rows.append((
-            i,
-            acct_id,
-            cust_id,
-            order_type,
-            beneficiary_name,
-            f"VN{random.randint(100000000, 999999999)}",  # beneficiary account
-            amount,
-            frequency,
-            next_execute.strftime("%Y-%m-%d"),
-            status,
-            created_date,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                acct_id,
+                cust_id,
+                order_type,
+                beneficiary_name,
+                f"VN{random.randint(100000000, 999999999)}",  # beneficiary account
+                amount,
+                frequency,
+                next_execute.strftime("%Y-%m-%d"),
+                status,
+                created_date,
+                datetime.now(),
+            )
+        )
 
     return rows
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
+
 def _random_name(gender: str) -> str:
     """Generate a Vietnamese name."""
-    if gender == "M":
-        first = random.choice(FIRST_NAMES_MALE)
-    else:
-        first = random.choice(FIRST_NAMES_FEMALE)
+    first = random.choice(FIRST_NAMES_MALE) if gender == "M" else random.choice(FIRST_NAMES_FEMALE)
     last = random.choice(LAST_NAMES)
     return f"{first} {last}"
 
@@ -818,13 +1006,30 @@ def _random_datetime_seasonal(start_str: str, end_str: str) -> datetime:
 
     # Hour distribution (giờ VN): peaks at 9-11am and 7-9pm
     hour_weights = {
-        0: 0.01, 1: 0.005, 2: 0.005, 3: 0.005, 4: 0.005, 5: 0.01,
-        6: 0.02, 7: 0.04, 8: 0.08,
-        9: 0.12, 10: 0.14, 11: 0.10,
-        12: 0.06, 13: 0.05, 14: 0.06, 15: 0.05, 16: 0.04,
-        17: 0.03, 18: 0.04,
-        19: 0.06, 20: 0.05, 21: 0.03,
-        22: 0.01, 23: 0.005,
+        0: 0.01,
+        1: 0.005,
+        2: 0.005,
+        3: 0.005,
+        4: 0.005,
+        5: 0.01,
+        6: 0.02,
+        7: 0.04,
+        8: 0.08,
+        9: 0.12,
+        10: 0.14,
+        11: 0.10,
+        12: 0.06,
+        13: 0.05,
+        14: 0.06,
+        15: 0.05,
+        16: 0.04,
+        17: 0.03,
+        18: 0.04,
+        19: 0.06,
+        20: 0.05,
+        21: 0.03,
+        22: 0.01,
+        23: 0.005,
     }
     hours = list(hour_weights.keys())
     h_weights = list(hour_weights.values())
@@ -854,13 +1059,18 @@ def _random_date_seasonal_month(start_str: str, end_str: str) -> str:
 
     # Bias toward salary periods: 1st-5th or 15th or 25th-28th
     day_weights = {
-        1: 0.08, 2: 0.06, 3: 0.05, 4: 0.04, 5: 0.04,
+        1: 0.08,
+        2: 0.06,
+        3: 0.05,
+        4: 0.04,
+        5: 0.04,
         15: 0.08,
-        25: 0.04, 26: 0.04, 27: 0.03, 28: 0.03,
+        25: 0.04,
+        26: 0.04,
+        27: 0.03,
+        28: 0.03,
     }
-    if dt.day in day_weights:
-        # Higher chance of keeping this date
-        if random.random() < 0.7:
-            return dt.strftime("%Y-%m-%d")
+    if dt.day in day_weights and random.random() < 0.7:
+        return dt.strftime("%Y-%m-%d")
 
     return dt.strftime("%Y-%m-%d")

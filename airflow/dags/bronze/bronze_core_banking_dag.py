@@ -4,25 +4,25 @@ Tasks discovered dynamically from code_etl/bronze/core_banking/*.yml.
 Uses BashOperator + docker exec to run spark-submit on spark-worker.
 """
 
-import yaml
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
+
+import pendulum
+import yaml
+from cob_dt import BACKFILL_FROM_ARG, COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task
+from jdbc_conn_utils import jdbc_jinja_args
 
 from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.bash import BashOperator
 from airflow.utils.task_group import TaskGroup
-import pendulum
 
-from jdbc_conn_utils import jdbc_jinja_args
-from etl_flag import make_start_flag_task, make_end_flag_task
-from cob_dt import BACKFILL_FROM_ARG, COB_DT
-
-DAG_ID            = "bronze_core_banking_dag"
-ETL_PATH          = Variable.get("ETL_PATH", default_var="/opt/project/code_etl")
+DAG_ID = "bronze_core_banking_dag"
+ETL_PATH = Variable.get("ETL_PATH", default_var="/opt/project/code_etl")
 SPARK_APPLICATION = f"{ETL_PATH}/bronze/base_job/ingestion_jdbc.py"
-CONFIG_DIR        = Path(ETL_PATH) / "bronze" / "core_banking"
-CONN_ID           = "postgres-core-banking"
+CONFIG_DIR = Path(ETL_PATH) / "bronze" / "core_banking"
+CONN_ID = "postgres-core-banking"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
@@ -55,7 +55,7 @@ dag_start = make_start_flag_task("dag_start", DAG_ID, "bronze", dag, cob_dt=COB_
 
 with TaskGroup("ingest_all", dag=dag) as ingest_all:
     for config_file in sorted(CONFIG_DIR.glob("*.yml")):
-        config     = yaml.safe_load(config_file.read_text())
+        config = yaml.safe_load(config_file.read_text())
         table_name = config["target"]["table"]
         remote_cfg = f"{CONFIG_DIR}/{config_file.name}"
 

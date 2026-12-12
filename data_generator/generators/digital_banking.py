@@ -1,9 +1,10 @@
+"""Digital Banking Generator — 5 tables.
+
+Generates realistic data for device, location, online transaction, support
+ tickets, and MCC codes.
+"""
+
 from __future__ import annotations
-"""
-Digital Banking Generator — 5 tables
-Generates realistic data for: device, location, online_transaction,
-support_ticket, mcc_code
-"""
 
 import random
 import uuid
@@ -12,7 +13,6 @@ from datetime import datetime, timedelta
 
 from .amounts import amount_sampler
 from .timeline import business_to_utc, shift
-
 
 # merchant_category của merchant → MCC. Mọi mã phải có trong mcc_code.codes của
 # seed_config (tests/data_generator/test_mcc_code_uniqueness.py kiểm).
@@ -33,27 +33,70 @@ MERCHANT_CATEGORY_MCC = {
 
 OS_OPTIONS = ["iOS", "Android", "Windows", "macOS", "Linux"]
 MERCHANT_NAMES = [
-    "VinMart", "Circle K", "Highlands Coffee", "The Coffee House",
-    "Shopee", "Lazada", "Tiki", "Grab", "Be Group",
-    "VietJet Air", "Bamboo Airways", "Vietnam Airlines",
-    "FPT Shop", "Thế Giới Di Động", "CellphoneS",
-    "VinFast", "McDonald's", "KFC", "Pizza Hut",
-    "CGV Cinema", "Vinmec Hospital", "Dien May Xanh",
-    "PNJ", "Nike Store", "Adidas Store",
-    "Nha Sach Fahasa", "Song Hong Books", "The Gioi Di Dong",
-    "Phong Vu", "An Phat", "Hoang Ha Mobile",
-    "Co.opmart", "Big C", "Lotte Mart", "AEON Mall",
-    "Starbucks", "Gong Cha", "Tocotoco", "Highlands Coffee",
-    "Uber Eats", "Shopee Food", "Grab Food", "Baemin",
+    "VinMart",
+    "Circle K",
+    "Highlands Coffee",
+    "The Coffee House",
+    "Shopee",
+    "Lazada",
+    "Tiki",
+    "Grab",
+    "Be Group",
+    "VietJet Air",
+    "Bamboo Airways",
+    "Vietnam Airlines",
+    "FPT Shop",
+    "Thế Giới Di Động",
+    "CellphoneS",
+    "VinFast",
+    "McDonald's",
+    "KFC",
+    "Pizza Hut",
+    "CGV Cinema",
+    "Vinmec Hospital",
+    "Dien May Xanh",
+    "PNJ",
+    "Nike Store",
+    "Adidas Store",
+    "Nha Sach Fahasa",
+    "Song Hong Books",
+    "The Gioi Di Dong",
+    "Phong Vu",
+    "An Phat",
+    "Hoang Ha Mobile",
+    "Co.opmart",
+    "Big C",
+    "Lotte Mart",
+    "AEON Mall",
+    "Starbucks",
+    "Gong Cha",
+    "Tocotoco",
+    "Highlands Coffee",
+    "Uber Eats",
+    "Shopee Food",
+    "Grab Food",
+    "Baemin",
 ]
 CITIES = [
-    "Hanoi", "HCM", "Da Nang", "Hai Phong", "Can Tho",
-    "Bien Hoa", "Nha Trang", "Vung Tau", "Hue", "Quy Nhon",
+    "Hanoi",
+    "HCM",
+    "Da Nang",
+    "Hai Phong",
+    "Can Tho",
+    "Bien Hoa",
+    "Nha Trang",
+    "Vung Tau",
+    "Hue",
+    "Quy Nhon",
 ]
-ISSUE_TYPES = ["TRANSACTION_DISPUTE", "ACCOUNT_ACCESS", "CARD_BLOCK",
-               "GENERAL_INQUIRY", "FEEDBACK"]
+ISSUE_TYPES = ["TRANSACTION_DISPUTE", "ACCOUNT_ACCESS", "CARD_BLOCK", "GENERAL_INQUIRY", "FEEDBACK"]
 ISSUE_SUBJECTS = {
-    "TRANSACTION_DISPUTE": ["Wrong amount charged", "Duplicate charge", "Unauthorized transaction", "Refund not received"],
+    "TRANSACTION_DISPUTE": [
+        "Wrong amount charged",
+        "Duplicate charge",
+        "Unauthorized transaction",
+        "Refund not received",
+    ],
     "ACCOUNT_ACCESS": ["Cannot login", "Forgot password", "Account locked", "OTP not received"],
     "CARD_BLOCK": ["Card stolen", "Card lost", "Suspicious activity", "Fraud alert"],
     "GENERAL_INQUIRY": ["Balance inquiry", "Statement request", "Fee schedule", "Interest rate"],
@@ -84,18 +127,20 @@ def generate_devices(count: int, config: dict, customer_ids: list[int]) -> list[
         first_seen = _random_datetime(shift("2022-01-01"), shift("2024-12-31"))
         last_seen = _random_datetime(first_seen.strftime("%Y-%m-%d"), shift("2026-08-01"))
 
-        rows.append((
-            i,
-            cust_id,
-            device_type,
-            fingerprint,
-            operating_system,
-            ip,
-            is_trusted,
-            first_seen,
-            last_seen,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                cust_id,
+                device_type,
+                fingerprint,
+                operating_system,
+                ip,
+                is_trusted,
+                first_seen,
+                last_seen,
+                datetime.now(),
+            )
+        )
     return rows
 
 
@@ -113,32 +158,57 @@ def generate_locations(count: int, config: dict) -> list[tuple]:
         is_high_risk = 1 if random.random() < high_risk_rate else 0
 
         # Approximate coordinates for Vietnamese cities
-        lat_base = {"Hanoi": 21.0, "HCM": 10.8, "Da Nang": 16.0, "Hai Phong": 20.8,
-                    "Can Tho": 10.0, "Bien Hoa": 10.9, "Nha Trang": 12.2,
-                    "Vung Tau": 10.3, "Hue": 16.5, "Quy Nhon": 13.8}.get(city, 10.8)
-        lon_base = {"Hanoi": 105.8, "HCM": 106.7, "Da Nang": 108.2, "Hai Phong": 106.7,
-                    "Can Tho": 105.8, "Bien Hoa": 106.8, "Nha Trang": 109.2,
-                    "Vung Tau": 107.1, "Hue": 107.6, "Quy Nhon": 109.2}.get(city, 106.7)
+        lat_base = {
+            "Hanoi": 21.0,
+            "HCM": 10.8,
+            "Da Nang": 16.0,
+            "Hai Phong": 20.8,
+            "Can Tho": 10.0,
+            "Bien Hoa": 10.9,
+            "Nha Trang": 12.2,
+            "Vung Tau": 10.3,
+            "Hue": 16.5,
+            "Quy Nhon": 13.8,
+        }.get(city, 10.8)
+        lon_base = {
+            "Hanoi": 105.8,
+            "HCM": 106.7,
+            "Da Nang": 108.2,
+            "Hai Phong": 106.7,
+            "Can Tho": 105.8,
+            "Bien Hoa": 106.8,
+            "Nha Trang": 109.2,
+            "Vung Tau": 107.1,
+            "Hue": 107.6,
+            "Quy Nhon": 109.2,
+        }.get(city, 106.7)
 
-        rows.append((
-            i,
-            merchant,
-            cat,
-            city,
-            city,  # state = city for Vietnam
-            round(lat_base + random.uniform(-0.1, 0.1), 7),
-            round(lon_base + random.uniform(-0.1, 0.1), 7),
-            is_high_risk,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                merchant,
+                cat,
+                city,
+                city,  # state = city for Vietnam
+                round(lat_base + random.uniform(-0.1, 0.1), 7),
+                round(lon_base + random.uniform(-0.1, 0.1), 7),
+                is_high_risk,
+                datetime.now(),
+            )
+        )
     return rows
 
 
-def generate_online_transactions(count: int, config: dict, customer_ids: list[int],
-                                  device_ids: list[int], location_ids: list[int],
-                                  high_risk_location_ids: list[int] | None = None,
-                                  start_id: int = 1,
-                                  merchant_ids: list[int] | None = None) -> list[tuple]:
+def generate_online_transactions(
+    count: int,
+    config: dict,
+    customer_ids: list[int],
+    device_ids: list[int],
+    location_ids: list[int],
+    high_risk_location_ids: list[int] | None = None,
+    start_id: int = 1,
+    merchant_ids: list[int] | None = None,
+) -> list[tuple]:
     """
     Generate online transaction data with seasonal patterns and enriched fraud.
 
@@ -161,8 +231,7 @@ def generate_online_transactions(count: int, config: dict, customer_ids: list[in
     amount_range = config.get("amount_range", [10000, 100000000])
     sample_amount = amount_sampler(
         config,
-        {"median": 1_000_000, "p99": 50_000_000,
-         "min": amount_range[0], "max": amount_range[1]},
+        {"median": 1_000_000, "p99": 50_000_000, "min": amount_range[0], "max": amount_range[1]},
     )
 
     txn_types = list(type_dist.keys())
@@ -230,26 +299,28 @@ def generate_online_transactions(count: int, config: dict, customer_ids: list[in
             if status == "SUCCESS" and random.random() < refund_rate:
                 refund_flag = 1
 
-        rows.append((
-            i,
-            None,  # account_id (nullable)
-            device_id,
-            location_id,
-            cust_id,
-            txn_type,
-            channel,
-            amount,
-            "VND",
-            is_fraud,
-            fraud_reason,
-            status,
-            merchant_id,
-            payment_channel,
-            refund_flag,
-            txn_date,
-            txn_date,  # created_ts
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                None,  # account_id (nullable)
+                device_id,
+                location_id,
+                cust_id,
+                txn_type,
+                channel,
+                amount,
+                "VND",
+                is_fraud,
+                fraud_reason,
+                status,
+                merchant_id,
+                payment_channel,
+                refund_flag,
+                txn_date,
+                txn_date,  # created_ts
+                datetime.now(),
+            )
+        )
 
         if i % 100000 == 0:
             print(f"    ... {i:,}/{count:,} online transactions generated")
@@ -286,18 +357,20 @@ def generate_support_tickets(count: int, config: dict, customer_ids: list[int]) 
         elif status == "IN_PROGRESS":
             resolution_hrs = round(random.uniform(0.1, 24.0), 2)
 
-        rows.append((
-            i,
-            cust_id,
-            issue,
-            priority,
-            status,
-            date_opened,
-            date_resolved,
-            resolution_hrs,
-            satisfaction,
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                cust_id,
+                issue,
+                priority,
+                status,
+                date_opened,
+                date_resolved,
+                resolution_hrs,
+                satisfaction,
+                datetime.now(),
+            )
+        )
     return rows
 
 
@@ -321,8 +394,7 @@ def generate_mcc_codes(config: dict) -> list[tuple]:
     return [(c["mcc"], c["desc"], c["group"], c["risk"], datetime.now()) for c in codes]
 
 
-def generate_merchants(count: int, config: dict, mcc_codes: list[str],
-                       cities: list[str] | None = None) -> list[tuple]:
+def generate_merchants(count: int, config: dict, mcc_codes: list[str], cities: list[str] | None = None) -> list[tuple]:
     """
     Generate merchant directory data.
 
@@ -330,15 +402,35 @@ def generate_merchants(count: int, config: dict, mcc_codes: list[str],
     Links merchants to MCC codes and geographic locations.
     """
     if cities is None:
-        cities = ["Hanoi", "HCM", "Da Nang", "Hai Phong", "Can Tho",
-                  "Bien Hoa", "Nha Trang", "Vung Tau", "Hue", "Quy Nhon"]
+        cities = [
+            "Hanoi",
+            "HCM",
+            "Da Nang",
+            "Hai Phong",
+            "Can Tho",
+            "Bien Hoa",
+            "Nha Trang",
+            "Vung Tau",
+            "Hue",
+            "Quy Nhon",
+        ]
 
     merchant_categories = [
-        "Fashion & Apparel", "Grocery & Supermarket", "Healthcare & Pharmacy",
-        "Financial Services", "Insurance", "Home & Furniture",
-        "Utilities & Bill Payment", "Telecom", "Food & Beverage",
-        "Travel & Hospitality", "Education", "Entertainment",
-        "Automotive", "Electronics", "Beauty & Personal Care",
+        "Fashion & Apparel",
+        "Grocery & Supermarket",
+        "Healthcare & Pharmacy",
+        "Financial Services",
+        "Insurance",
+        "Home & Furniture",
+        "Utilities & Bill Payment",
+        "Telecom",
+        "Food & Beverage",
+        "Travel & Hospitality",
+        "Education",
+        "Entertainment",
+        "Automotive",
+        "Electronics",
+        "Beauty & Personal Care",
     ]
 
     # Risk category: gambling and financial services are higher risk
@@ -348,7 +440,6 @@ def generate_merchants(count: int, config: dict, mcc_codes: list[str],
         "Automotive": "LOW",
         "Electronics": "LOW",
     }
-
 
     rows = []
     used_names = set()
@@ -363,8 +454,9 @@ def generate_merchants(count: int, config: dict, mcc_codes: list[str],
         # Giờ bốc lại CẢ cặp, và sau 50 lần vẫn trùng thì gắn số thứ tự.
         for _ in range(50):
             name_prefix = random.choice(MERCHANT_NAMES)
-            suffix = random.choice(["", " Corp", " LLC", " JSC", " Co", " Vietnam",
-                                     " Trading", " Services", " Express"])
+            suffix = random.choice(
+                ["", " Corp", " LLC", " JSC", " Co", " Vietnam", " Trading", " Services", " Express"]
+            )
             name = f"{name_prefix}{random.choice(['', ' A', ' B', ' C', ' D', ' E'])}{suffix}"
             if name not in used_names:
                 break
@@ -373,35 +465,32 @@ def generate_merchants(count: int, config: dict, mcc_codes: list[str],
         used_names.add(name)
 
         city = random.choice(cities)
-        risk = risk_map.get(cat, random.choices(["LOW", "MEDIUM", "HIGH"],
-                                                 weights=[0.70, 0.20, 0.10])[0])
+        risk = risk_map.get(cat, random.choices(["LOW", "MEDIUM", "HIGH"], weights=[0.70, 0.20, 0.10])[0])
 
         # Link to MCC code
         mcc = None
         if mcc_codes:
             cat_mcns = MERCHANT_CATEGORY_MCC.get(cat, [])
-            if cat_mcns:
-                mcc = random.choice(cat_mcns)
-            else:
-                mcc = random.choice(mcc_codes)
+            mcc = random.choice(cat_mcns) if cat_mcns else random.choice(mcc_codes)
 
-        rows.append((
-            i,
-            name,
-            cat,
-            mcc,
-            city,
-            city,  # state = city for Vietnam
-            risk,
-            1 if random.random() < 0.95 else 0,  # 95% active
-            datetime.now(),
-        ))
+        rows.append(
+            (
+                i,
+                name,
+                cat,
+                mcc,
+                city,
+                city,  # state = city for Vietnam
+                risk,
+                1 if random.random() < 0.95 else 0,  # 95% active
+                datetime.now(),
+            )
+        )
 
     return rows
 
 
-def generate_stores(count: int, config: dict, merchant_ids: list[int],
-                    cities: list[str] | None = None) -> list[tuple]:
+def generate_stores(count: int, config: dict, merchant_ids: list[int], cities: list[str] | None = None) -> list[tuple]:
     """
     Sinh danh bạ CỬA HÀNG (store) — khoá new2 §2.2.
 
@@ -414,8 +503,18 @@ def generate_stores(count: int, config: dict, merchant_ids: list[int],
     không có.
     """
     if cities is None:
-        cities = ["Hanoi", "HCM", "Da Nang", "Hai Phong", "Can Tho",
-                  "Bien Hoa", "Nha Trang", "Vung Tau", "Hue", "Quy Nhon"]
+        cities = [
+            "Hanoi",
+            "HCM",
+            "Da Nang",
+            "Hai Phong",
+            "Can Tho",
+            "Bien Hoa",
+            "Nha Trang",
+            "Vung Tau",
+            "Hue",
+            "Quy Nhon",
+        ]
 
     districts_by_city = {
         "Hanoi": ["Ba Dinh", "Hoan Kiem", "Cau Giay", "Dong Da", "Hai Ba Trung"],
@@ -452,22 +551,25 @@ def generate_stores(count: int, config: dict, merchant_ids: list[int],
             districts = districts_by_city.get(store_city, ["Central"])
             stype = "FLAGSHIP" if (seq == 0 and n_stores >= 3) else random.choice(store_types)
 
-            rows.append((
-                store_id,
-                merchant_id,
-                f"Store #{store_id} - {store_city}",
-                stype,
-                f"{random.randint(1, 300)} {random.choice(streets)}",
-                store_city,
-                districts[seq % len(districts)],
-                1 if random.random() < 0.93 else 0,   # 93% đang hoạt động
-                datetime.now(),
-            ))
+            rows.append(
+                (
+                    store_id,
+                    merchant_id,
+                    f"Store #{store_id} - {store_city}",
+                    stype,
+                    f"{random.randint(1, 300)} {random.choice(streets)}",
+                    store_city,
+                    districts[seq % len(districts)],
+                    1 if random.random() < 0.93 else 0,  # 93% đang hoạt động
+                    datetime.now(),
+                )
+            )
 
     return rows
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
+
 
 def _random_datetime(start_str: str, end_str: str) -> datetime:
     start = datetime.strptime(start_str, "%Y-%m-%d")
@@ -508,13 +610,30 @@ def _random_datetime_seasonal(start_str: str, end_str: str) -> datetime:
         dt -= timedelta(days=7)
 
     hour_weights = {
-        0: 0.01, 1: 0.005, 2: 0.005, 3: 0.005, 4: 0.005, 5: 0.01,
-        6: 0.02, 7: 0.04, 8: 0.08,
-        9: 0.12, 10: 0.14, 11: 0.10,
-        12: 0.06, 13: 0.05, 14: 0.06, 15: 0.05, 16: 0.04,
-        17: 0.03, 18: 0.04,
-        19: 0.06, 20: 0.05, 21: 0.03,
-        22: 0.01, 23: 0.005,
+        0: 0.01,
+        1: 0.005,
+        2: 0.005,
+        3: 0.005,
+        4: 0.005,
+        5: 0.01,
+        6: 0.02,
+        7: 0.04,
+        8: 0.08,
+        9: 0.12,
+        10: 0.14,
+        11: 0.10,
+        12: 0.06,
+        13: 0.05,
+        14: 0.06,
+        15: 0.05,
+        16: 0.04,
+        17: 0.03,
+        18: 0.04,
+        19: 0.06,
+        20: 0.05,
+        21: 0.03,
+        22: 0.01,
+        23: 0.005,
     }
     hours = list(hour_weights.keys())
     h_weights = list(hour_weights.values())

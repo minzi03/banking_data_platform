@@ -123,16 +123,11 @@ y_pred = model.predict(X_test)
 
 # Create metric frame
 metric_frame = MetricFrame(
-    metrics={"accuracy": accuracy_score},
-    y_true=y_test,
-    y_pred=y_pred,
-    sensitive_features=X_test["gender"]
+    metrics={"accuracy": accuracy_score}, y_true=y_test, y_pred=y_pred, sensitive_features=X_test["gender"]
 )
 
 # Check demographic parity
-dp_diff = demographic_parity_difference(
-    y_test, y_pred, sensitive_features=X_test["gender"]
-)
+dp_diff = demographic_parity_difference(y_test, y_pred, sensitive_features=X_test["gender"])
 
 # Alert if bias detected
 if abs(dp_diff) > 0.1:
@@ -209,7 +204,7 @@ def validate_prediction(prediction, confidence, threshold=0.7):
         return {
             "status": "REVIEW_REQUIRED",
             "reason": f"Low confidence ({confidence:.2%})",
-            "recommendation": "Route to human reviewer"
+            "recommendation": "Route to human reviewer",
         }
     return {"status": "APPROVED", "confidence": confidence}
 ```

@@ -1,11 +1,13 @@
-from __future__ import annotations
 """
 PostgreSQL Batch Writer — Banking Data Platform
 Writes generated data to PostgreSQL using COPY for fast bulk inserts.
 """
 
+from __future__ import annotations
+
 import io
 import logging
+
 import psycopg2
 import psycopg2.extras
 
@@ -59,8 +61,7 @@ class PostgresWriter:
             self.conn.close()
             logger.info("PostgreSQL connection closed")
 
-    def write_rows(self, schema: str, table: str, columns: list[str], rows: list[tuple],
-                   batch_size: int = 5000):
+    def write_rows(self, schema: str, table: str, columns: list[str], rows: list[tuple], batch_size: int = 5000):
         """
         Write rows to a PostgreSQL table using COPY for performance.
 
@@ -83,7 +84,7 @@ class PostgresWriter:
             cursor = self.conn.cursor()
 
             for i in range(0, total, batch_size):
-                batch = rows[i:i + batch_size]
+                batch = rows[i : i + batch_size]
 
                 # Build COPY command
                 columns_str = ", ".join(columns)
@@ -134,14 +135,14 @@ class PostgresWriter:
     def disable_triggers(self, schema: str):
         """Disable all triggers on a schema (for faster bulk load)."""
         cursor = self.conn.cursor()
-        cursor.execute(f"SET session_replication_role = 'replica';")
+        cursor.execute("SET session_replication_role = 'replica';")
         self.conn.commit()
         logger.info("  ⚡ Triggers disabled for bulk load")
 
     def enable_triggers(self):
         """Re-enable all triggers."""
         cursor = self.conn.cursor()
-        cursor.execute(f"SET session_replication_role = 'origin';")
+        cursor.execute("SET session_replication_role = 'origin';")
         self.conn.commit()
         logger.info("  ⚡ Triggers re-enabled")
 
@@ -202,9 +203,8 @@ class PostgresWriter:
         """Check if a table exists."""
         cursor = self.conn.cursor()
         cursor.execute(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
-            "WHERE table_schema = %s AND table_name = %s)",
-            (schema, table)
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = %s AND table_name = %s)",
+            (schema, table),
         )
         return cursor.fetchone()[0]
 
@@ -212,6 +212,7 @@ class PostgresWriter:
     def _row_to_csv(row: tuple) -> str:
         """Convert a tuple to CSV line, handling None and special characters."""
         import csv
+
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
         # Convert all values to strings, None stays as empty string for COPY

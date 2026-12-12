@@ -5,14 +5,14 @@ Chạy compact + expire_snapshots + remove_orphan_files cho tất cả bảng Ic
 
 from datetime import timedelta
 
+import pendulum
+from etl_flag import make_end_flag_task, make_start_flag_task
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
-import pendulum
 
-from etl_flag import make_start_flag_task, make_end_flag_task
-
-DAG_ID            = "ops_maintenance_weekly_dag"
-APPLICATION_PATH  = "/opt/project/code_etl/shared/ops/iceberg_maintenance.py"
+DAG_ID = "ops_maintenance_weekly_dag"
+APPLICATION_PATH = "/opt/project/code_etl/shared/ops/iceberg_maintenance.py"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
@@ -38,7 +38,7 @@ dag = DAG(
     DAG_ID,
     default_args=DEFAULT_ARGS,
     description="Weekly Iceberg maintenance — compact, expire, orphan cleanup",
-    schedule_interval="0 3 * * 0",   # Weekly on Sunday at 3:00 AM (Production)
+    schedule_interval="0 3 * * 0",  # Weekly on Sunday at 3:00 AM (Production)
     catchup=False,
     max_active_runs=1,  # ghi bảng: hai lượt cùng cob_dt tranh nhau (PII 2026-09-30)
     max_active_tasks=1,

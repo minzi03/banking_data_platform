@@ -98,9 +98,7 @@ def resolve_jdbc_conn(conn_id: str) -> dict[str, str]:
     Chỉ dùng trong runtime context, KHÔNG gọi ở module level.
     """
     conn = BaseHook.get_connection(conn_id)
-    _, _port, driver = SOURCE_SCHEMES.get(
-        (conn.conn_type or "").lower(), ("", 0, "")
-    )
+    _, _port, driver = SOURCE_SCHEMES.get((conn.conn_type or "").lower(), ("", 0, ""))
     return {
         "jdbc_url": _build_jdbc_url(conn),
         "db_user": conn.login,

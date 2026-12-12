@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
+import json
 import re
+import sys
+import types
 from pathlib import Path
+from unittest.mock import MagicMock
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -137,6 +143,125 @@ def _requirements_from_text(text: str) -> set[str]:
             if package and package not in {"no-cache-dir", "pip"}:
                 packages.add(package)
     return packages
+
+
+def test_superset_image_copies_all_initialization_scripts():
+    dockerfile = (REPO_ROOT / "docker" / "superset" / "Dockerfile").read_text(encoding="utf-8")
+    for script in ("add_trino_connection.py", "import_dashboards.py"):
+        assert f"COPY {script} /app/docker/superset/{script}" in dockerfile
+
+
+def test_dashboard_importer_uses_the_default_superset_config_module():
+    importer = (REPO_ROOT / "docker" / "superset" / "import_dashboards.py").read_text(encoding="utf-8")
+    assert "app = create_app()" in importer
+    assert 'create_app("superset")' not in importer
+    assert "from superset.models.core import Database" not in importer
+    assert 'database["datasources"]' not in importer
+
+
+def test_dashboard_importer_rejects_layout_mockup_without_datasources(tmp_path, monkeypatch):
+    dashboards_dir = tmp_path / "dashboards"
+    dashboards_dir.mkdir()
+    payload = {"dashboard_title": "Layout Mockup", "slug": "layout-mockup", "position_json": {}}
+    (dashboards_dir / "mockup.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    calls = {}
+    app = MagicMock()
+
+    def fake_create_app(*args):
+        calls["create_app_args"] = args
+        return app
+
+    class FakeImportDashboardsCommand:
+        def __init__(self, contents):
+            calls["contents"] = contents
+
+        def run(self):
+            calls["run"] = True
+
+    superset = types.ModuleType("superset")
+    superset_app = types.ModuleType("superset.app")
+    superset_app.create_app = fake_create_app
+    commands = types.ModuleType("superset.commands")
+    dashboard_commands = types.ModuleType("superset.commands.dashboard")
+    importers = types.ModuleType("superset.commands.dashboard.importers")
+    dispatcher = types.ModuleType("superset.commands.dashboard.importers.dispatcher")
+    dispatcher.ImportDashboardsCommand = FakeImportDashboardsCommand
+    for name, module in {
+        "superset": superset,
+        "superset.app": superset_app,
+        "superset.commands": commands,
+        "superset.commands.dashboard": dashboard_commands,
+        "superset.commands.dashboard.importers": importers,
+        "superset.commands.dashboard.importers.dispatcher": dispatcher,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    module_path = REPO_ROOT / "docker" / "superset" / "import_dashboards.py"
+    spec = importlib.util.spec_from_file_location("dashboard_importer_mockup_test", module_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module.glob, "glob", lambda pattern: [str(dashboards_dir / "mockup.json")])
+
+    with pytest.raises(ValueError, match="not Superset export bundles.*missing datasources"):
+        module.import_dashboards()
+
+    assert calls["create_app_args"] == ()
+    assert "run" not in calls
+
+
+def test_dashboard_importer_calls_supersets_v1_command_with_json_contents(tmp_path, monkeypatch):
+    dashboards_dir = tmp_path / "dashboards"
+    dashboards_dir.mkdir()
+    payload = {
+        "dashboard_title": "Smoke Dashboard",
+        "slug": "smoke-dashboard",
+        "datasources": [],
+        "dashboards": [],
+    }
+    (dashboards_dir / "smoke.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    calls = {}
+    app = MagicMock()
+
+    def fake_create_app(*args):
+        calls["create_app_args"] = args
+        return app
+
+    class FakeImportDashboardsCommand:
+        def __init__(self, contents):
+            calls["contents"] = contents
+
+        def run(self):
+            calls["run"] = True
+
+    superset = types.ModuleType("superset")
+    superset_app = types.ModuleType("superset.app")
+    superset_app.create_app = fake_create_app
+    commands = types.ModuleType("superset.commands")
+    dashboard_commands = types.ModuleType("superset.commands.dashboard")
+    importers = types.ModuleType("superset.commands.dashboard.importers")
+    dispatcher = types.ModuleType("superset.commands.dashboard.importers.dispatcher")
+    dispatcher.ImportDashboardsCommand = FakeImportDashboardsCommand
+    monkeypatch.setitem(sys.modules, "superset", superset)
+    monkeypatch.setitem(sys.modules, "superset.app", superset_app)
+    monkeypatch.setitem(sys.modules, "superset.commands", commands)
+    monkeypatch.setitem(sys.modules, "superset.commands.dashboard", dashboard_commands)
+    monkeypatch.setitem(sys.modules, "superset.commands.dashboard.importers", importers)
+    monkeypatch.setitem(sys.modules, "superset.commands.dashboard.importers.dispatcher", dispatcher)
+
+    module_path = REPO_ROOT / "docker" / "superset" / "import_dashboards.py"
+    spec = importlib.util.spec_from_file_location("dashboard_importer_test", module_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module.glob, "glob", lambda pattern: [str(dashboards_dir / "smoke.json")])
+    monkeypatch.setattr(module, "DASHBOARDS_DIR", dashboards_dir, raising=False)
+
+    module.import_dashboards()
+
+    assert calls["create_app_args"] == ()
+    assert calls["contents"] == {"smoke.json": json.dumps(payload)}
+    assert calls["run"] is True
 
 
 def test_api_and_streamlit_requirements_cover_entrypoint_imports():

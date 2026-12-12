@@ -8,12 +8,13 @@ Schedule: Manual trigger only
 """
 
 import os
+from datetime import datetime
+
+import requests
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
-from datetime import datetime
-import requests
-
 
 DEBEZIUM_URL = "http://debezium:8083"
 CDC_DB_USER = os.environ.get("CDC_DB_USER", "cdc_user")
@@ -25,13 +26,14 @@ CDC_DB_PASSWORD = os.environ.get("CDC_DB_PASSWORD")
 def wait_for_debezium():
     """Wait for Debezium to be ready."""
     import time
+
     timeout = 120
     start = time.time()
     while time.time() - start < timeout:
         try:
             response = requests.get(f"{DEBEZIUM_URL}/connectors", timeout=5)
             if response.status_code == 200:
-                print(f"✓ Debezium is ready")
+                print("✓ Debezium is ready")
                 return True
         except requests.exceptions.ConnectionError:
             pass
@@ -44,12 +46,7 @@ def register_connector(connector_name: str, config: dict):
         raise ValueError("CDC_DB_PASSWORD chưa đặt — Debezium cần mật khẩu của CDC_DB_USER (docker/.env)")
     """Register a single Debezium connector."""
     url = f"{DEBEZIUM_URL}/connectors/{connector_name}/config"
-    response = requests.put(
-        url,
-        json=config,
-        headers={"Content-Type": "application/json"},
-        timeout=30
-    )
+    response = requests.put(url, json=config, headers={"Content-Type": "application/json"}, timeout=30)
     if response.status_code in [200, 201]:
         print(f"✓ Connector '{connector_name}' registered successfully")
     else:
@@ -90,7 +87,7 @@ def get_core_banking_config():
         "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
         "transforms.unwrap.drop.tombstones": "false",
         "transforms.unwrap.delete.handling.mode": "rewrite",
-        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms"
+        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms",
     }
 
 
@@ -105,11 +102,7 @@ def get_card_crm_config():
         "topic.prefix": "postgresql.banking",
         "plugin.name": "pgoutput",
         "schema.include.list": "card_crm",
-        "table.include.list": (
-            "card_crm.card,"
-            "card_crm.card_txn,"
-            "card_crm.crm_interaction"
-        ),
+        "table.include.list": ("card_crm.card,card_crm.card_txn,card_crm.crm_interaction"),
         "slot.name": "debezium_card_crm",
         "publication.name": "debezium_pub_card",
         "publication.autocreate.mode": "disabled",
@@ -125,7 +118,7 @@ def get_card_crm_config():
         "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
         "transforms.unwrap.drop.tombstones": "false",
         "transforms.unwrap.delete.handling.mode": "rewrite",
-        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms"
+        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms",
     }
 
 
@@ -141,9 +134,7 @@ def get_digital_banking_config():
         "plugin.name": "pgoutput",
         "schema.include.list": "digital_banking",
         "table.include.list": (
-            "digital_banking.online_transaction,"
-            "digital_banking.device,"
-            "digital_banking.support_ticket"
+            "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket"
         ),
         "slot.name": "debezium_digital_banking",
         "publication.name": "debezium_pub_digital",
@@ -160,7 +151,7 @@ def get_digital_banking_config():
         "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
         "transforms.unwrap.drop.tombstones": "false",
         "transforms.unwrap.delete.handling.mode": "rewrite",
-        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms"
+        "transforms.unwrap.add.fields": "op,ts_ms,source.ts_ms",
     }
 
 
@@ -181,7 +172,6 @@ with DAG(
     Run this DAG once to setup CDC infrastructure.
     """,
 ) as dag:
-
     # Task 1: Wait for Debezium
     wait_debezium = PythonOperator(
         task_id="wait_for_debezium",
@@ -212,7 +202,7 @@ with DAG(
     # Task 5: Verify connectors
     verify_connectors = BashOperator(
         task_id="verify_connectors",
-        bash_command='curl -sf http://debezium:8083/connectors | python3 -m json.tool',
+        bash_command="curl -sf http://debezium:8083/connectors | python3 -m json.tool",
     )
 
     # Dependencies

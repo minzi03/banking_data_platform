@@ -8,17 +8,18 @@ Uses BashOperator + docker exec to run spark-submit on spark-worker
 on Airflow container.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pendulum
-from cob_dt import COB_DT
+from cob_dt import COB_DT, cob_dt_from_context
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
-from pipeline_run_audit import PipelineRun, connect_from_env, insert_run
+from pipeline_run_audit import PipelineRun, insert_run
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
+from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 DAG_ID = "ops_data_quality_dag"
 APPLICATION_PATH = "/opt/project/code_etl/shared/ops/data_quality.py"
@@ -38,7 +39,7 @@ def audit_run(status: str, **context) -> None:
     task_instance = context["task_instance"]
     start = task_instance.start_date or pendulum.now("Asia/Ho_Chi_Minh")
     completed = pendulum.now("Asia/Ho_Chi_Minh")
-    connection = connect_from_env()
+    connection = PostgresHook(postgres_conn_id=POSTGRES_ETL_CONN_ID).get_conn()
     try:
         insert_run(
             connection,
@@ -46,7 +47,7 @@ def audit_run(status: str, **context) -> None:
                 dag_id=DAG_ID,
                 task_id=task_instance.task_id,
                 status=status,
-                cob_dt=pendulum.parse(COB_DT).date(),
+                cob_dt=date.fromisoformat(cob_dt_from_context(context)),
                 execution_time_s=max((completed - start).total_seconds(), 0),
                 error_message=str(context.get("exception")) if status == "FAILED" else None,
                 started_at=start,

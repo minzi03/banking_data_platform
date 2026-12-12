@@ -105,10 +105,10 @@ check đang chạy". Đang chạy là **6**.
 ### Ngữ nghĩa severity
 
 ```python
-severity = check.get("severity", "FAIL")     # mặc định FAIL
+severity = check.get("severity", "FAIL")  # mặc định FAIL
 ...
 if severity == "WARN" and status == "FAIL":
-    status = "WARN"                          # hạ cấp, không bỏ qua
+    status = "WARN"  # hạ cấp, không bỏ qua
 ```
 
 Mặc định là `FAIL` — nghĩa là quên khai severity thì check sẽ chặn, không phải

@@ -12,8 +12,6 @@ Usage:
 """
 
 import requests
-import json
-from typing import Dict, List, Optional
 
 # OpenMetadata configuration
 OM_BASE_URL = "http://localhost:8585"
@@ -30,28 +28,22 @@ def get_jwt_token() -> str:
     url = f"{OM_BASE_URL}/api/v1/users/login"
     payload = {
         "email": OM_EMAIL,
-        "password": OM_PASSWORD
+        "password": OM_PASSWORD,
     }
     response = requests.post(url, json=payload)
     response.raise_for_status()
     return response.json()["accessToken"]
 
 
-def get_headers(token: str) -> Dict:
+def get_headers(token: str) -> dict:
     """Get headers with JWT token."""
-    return {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json"
-    }
+    return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
 
-def get_schema_id(token: str, schema_name: str) -> Optional[str]:
+def get_schema_id(token: str, schema_name: str) -> str | None:
     """Get schema ID by name."""
     url = f"{OM_BASE_URL}/api/v1/databaseSchemas"
-    params = {
-        "database": f"{SERVICE_NAME}.{DATABASE_NAME}",
-        "limit": 100
-    }
+    params = {"database": f"{SERVICE_NAME}.{DATABASE_NAME}", "limit": 100}
     response = requests.get(url, headers=get_headers(token), params=params)
     response.raise_for_status()
 
@@ -61,7 +53,7 @@ def get_schema_id(token: str, schema_name: str) -> Optional[str]:
     return None
 
 
-def register_table(token: str, schema_name: str, table_name: str, description: str = "") -> Dict:
+def register_table(token: str, schema_name: str, table_name: str, description: str = "") -> dict:
     """Register a table in OpenMetadata."""
     schema_id = get_schema_id(token, schema_name)
     if not schema_id:
@@ -73,9 +65,7 @@ def register_table(token: str, schema_name: str, table_name: str, description: s
         "name": table_name,
         "displayName": table_name.replace("_", " ").title(),
         "description": description or f"Table {table_name} in {schema_name} layer",
-        "databaseSchema": {
-            "id": schema_id
-        }
+        "databaseSchema": {"id": schema_id},
     }
 
     response = requests.post(url, headers=get_headers(token), json=payload)

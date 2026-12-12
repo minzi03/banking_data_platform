@@ -18,6 +18,7 @@ Test tĩnh, chạy trong CI, không cần stack.
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -40,6 +41,40 @@ def _dag_id(path: Path) -> str:
 @pytest.fixture(scope="module")
 def compose_text() -> str:
     return COMPOSE.read_text(encoding="utf-8")
+
+
+def _compose_config() -> dict:
+    return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+
+
+class TestAirflowRuntimeImports:
+    """Parse-time imports must resolve in the shared Airflow container environment."""
+
+    def test_pipeline_audit_helper_is_on_airflow_pythonpath(self):
+        config = _compose_config()
+        common = config["x-airflow-common"]["environment"]
+        pythonpath = common.get("PYTHONPATH", "").split(":")
+        expected_dir = "/opt/project/code_etl/shared/ops"
+        assert expected_dir in pythonpath
+        assert (REPO_ROOT / "code_etl" / "shared" / "ops" / "pipeline_run_audit.py").is_file()
+
+        importing_dags = [
+            "ops_contract_validation_dag.py",
+            "ops_data_quality_dag.py",
+            "ops_eod_reconciliation_dag.py",
+            "ops_serving_sync_dag.py",
+        ]
+        for name in importing_dags:
+            dag = next(DAGS_DIR.rglob(name), None)
+            assert dag is not None, f"DAG file missing: {name}"
+            assert "from pipeline_run_audit import" in dag.read_text(encoding="utf-8")
+
+    def test_scheduler_parse_concurrency_is_explicitly_restrained(self):
+        config = _compose_config()
+        scheduler = config["services"]["airflow-scheduler"]
+        common = config["x-airflow-common"]["environment"]
+        assert scheduler["environment"]["AIRFLOW__SCHEDULER__PARSING_PROCESSES"] == "1"
+        assert common["AIRFLOW__SCHEDULER__PARSING_PROCESSES"] == "1"
 
 
 class TestSparkSubmitStaysOnTheWorker:
@@ -491,3 +526,40 @@ class TestOpsDataQualityAuditLifecycle:
         flow = text.split("# Task Flow", maxsplit=1)[1]
         assert "audit_started >> start >> [dq_silver, dq_gold, dq_bronze_cdc] >> end >> audit_completed" in flow
         assert "[dq_silver, dq_gold, dq_bronze_cdc] >> audit_failed" in flow
+
+
+def test_daily_inventory_matches_etl_configs():
+    for layer, path, names in [
+        ("silver", "silver/silver_all_dag.py", {"DIM_JOBS", "FACT_JOBS"}),
+        ("gold", "gold/gold_mart360_dag.py", {"PHASE1_JOBS", "PHASE2_JOBS"}),
+    ]:
+        tree = ast.parse((DAGS_DIR / path).read_text(encoding="utf-8"))
+        jobs = [
+            job
+            for node in tree.body
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in names
+            for job in ast.literal_eval(node.value)
+        ]
+        root = REPO_ROOT / "code_etl" / layer
+        configs = [
+            f.relative_to(root).as_posix()
+            for f in root.glob("*/*.yml")
+            if layer == "gold" or f.parent.name in {"dims", "facts"}
+        ]
+        assert sorted(job[-1] for job in jobs) == sorted(configs)
+
+
+def test_sync_waits_for_dbt_success_flag():
+    dbt = (DAGS_DIR / "dbt/dbt_run_dag.py").read_text(encoding="utf-8")
+    sync = (DAGS_DIR / "ops/ops_serving_sync_dag.py").read_text(encoding="utf-8")
+    assert 'SERVING_COMPLETE_FLAG = "SERVING_COMPLETE"' in dbt
+    assert 'make_end_flag_task("serving_complete", SERVING_COMPLETE_FLAG' in dbt
+    assert 'upstream_success_sql("SERVING_COMPLETE", COB_DT)' in sync
+
+
+@pytest.mark.parametrize("job", ["serving_sync", "contract_validation", "data_quality", "eod_reconciliation"])
+def test_audit_uses_task_context_and_etl_connection(job):
+    code = (DAGS_DIR / f"ops/ops_{job}_dag.py").read_text(encoding="utf-8")
+    assert "cob_dt_from_context(context)" in code
+    assert "pendulum.parse(COB_DT)" not in code
+    assert "PostgresHook(postgres_conn_id=POSTGRES_ETL_CONN_ID)" in code

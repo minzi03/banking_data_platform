@@ -43,7 +43,7 @@
 
 ## Executive summary
 
-> Evidence note: current static and runtime counts must not be conflated. The current dbt serving inventory is 23 SQL models; runtime count 19 is only the last verified observation for commit/date recorded in the evidence manifest. The diagnostic run observing 23 on 2026-11-22 failed other full-scope invariants and is not promoted as verified runtime evidence.
+> The [evidence manifest](docs/evidence/metrics-manifest.yaml) records a full run on 2026-11-23 at commit `3d4313f` for `cob_dt=2026-10-16`. Status was **warning** due to README drift. These observations apply to that run.
 
 An end-to-end, production-like banking lakehouse built to show how batch, CDC, data quality, governance, analytical serving and CI/CD fit together as **one platform** rather than a collection of isolated pipelines.
 
@@ -51,7 +51,7 @@ Operational banking data is ingested from PostgreSQL through both a batch and a 
 
 The verified dataset holds **23,000 distinct financial transactions in the 2026-10-16 runtime snapshot** across the account, card and online domains — a figure that was itself corrected after the original count summed the same logical transactions across several physical snapshots.
 
-Spark owns history: **19 historical Gold models**, partitioned by close-of-business date. The dbt inventory declares **23 current-serving models** in `dbt/models/serving/`. The last verified runtime observation found 19 serving tables on 2026-09-30; a 2026-11-22 diagnostic observed 23 but the full manifest failed other snapshot invariants, so current publication completeness remains unverified.
+Spark owns history: **19 historical Gold models**, partitioned by close-of-business date. The dbt inventory declares **23 current-serving models** in `dbt/models/serving/`. Trino observed 23 serving objects with zero snapshot alignment violations in the recorded run.
 
 Correctness is verified from platform state rather than inferred from successful job logs. Snapshot alignment, join grain, CDC current state, business-date semantics, and published metrics are each guarded by executable checks.
 
@@ -232,7 +232,7 @@ time semantics — see
 | Spark Structured Streaming             | ✅ Implemented |
 | Append-only Bronze CDC                 | ✅ Implemented |
 | CDC consolidation into Silver Current  | ✅ Implemented |
-| Persisted CDC watermarks               | ✅ Implemented (timestamp + batch id) |
+| Persisted CDC watermarks               | ✅ Implemented (Iceberg snapshot ID) |
 | Idempotent Iceberg MERGE               | ✅ Implemented |
 | Dead Letter Queue for malformed events | ✅ Implemented |
 | Data contracts and Data Quality        | ✅ Implemented |
@@ -254,25 +254,21 @@ time semantics — see
 | Traceability from published number back to its source     | ✅ Implemented | evidence manifest, ADRs, lineage |
 | Incident response runbook with a verification step        | ✅ Implemented | [INCIDENT_RUNBOOK.md](docs/04-operations/INCIDENT_RUNBOOK.md), 8 scenarios |
 | Operations runbook                                        | ✅ Implemented | [RUNBOOK.md](RUNBOOK.md) |
-| Merchant EOD gate blocks publication on mismatch          | ✅ Runtime-verified | `ops_eod_reconciliation_dag --merchant-eod`, exit 1 = FAIL |
+| Merchant EOD task fails on mismatch          | ✅ Runtime-verified | `ops_eod_reconciliation_dag --merchant-eod`, exit 1 = FAIL |
 | Blast-radius limitation stated rather than implied        | ✅ Documented  | [Current Limitations](#current-limitations) |
 
 ---
 
 # Verified Portfolio Snapshot
 
-Every runtime value below is generated and checked against
-[`docs/evidence/metrics-manifest.yaml`](docs/evidence/metrics-manifest.yaml) by
-`scripts/generate_metrics_manifest.py`, then re-checked against this table by
-`scripts/verify_readme_metrics.py`. Definitions are part of the contract —
-counts are ambiguous without them.
+The [manifest](docs/evidence/metrics-manifest.yaml) distinguishes static inventory, runtime queries and manual benchmarks. Run `python scripts/verify_readme_metrics.py` to check the bound claims.
 
 | Metric                     | Verified value | Definition                                                                     |
 | -------------------------- | -------------: | ------------------------------------------------------------------------------ |
 | Source workloads           |             23 | Executable Bronze ingestion configurations; templates and registries excluded   |
 | Bronze batch tables        |             23 | One per ingestion workload                                                      |
 | Bronze CDC tables          |              8 | Append-only change-history tables                                               |
-| Silver SCD Type 2 dims     |              6 | `dim_customer`, `dim_account`, `dim_product`, `dim_branch`, `dim_merchant`, plus the sixth configured model |
+| Silver SCD Type 2 dims     |              6 | `dim_customer`, `dim_account`, `dim_product`, `dim_branch`, `dim_merchant`, `dim_store` |
 | Silver SCD Type 1 dims     |              6 | Card, employee, device, location, deposit, loan                                 |
 | Silver fact tables         |              6 | Transactional, interaction and loan-payment facts                               |
 | Silver CDC current-state   |              4 | Current-state CDC tables from the consolidation inventory                       |
@@ -286,20 +282,12 @@ counts are ambiguous without them.
 | Data-quality check types   |              9 | Supported DQ rule categories                                                    |
 | Airflow DAG files          |             21 | Files defining at least one DAG (22 DAG objects — one file defines two)         |
 | Airflow DAGs loaded        |             22 | `airflow dags list` — zero import errors                                        |
-| dbt models                 |             20 | Last successful `dbt build` observation (2026-10-16): 19 serving models + 1 MetricFlow time spine; static serving inventory is now 23 SQL models |
-| dbt data tests             |            137 | Same 2026-10-16 successful `dbt build`: PASS=154 (17 models + 137 tests), ERROR=0 |
 | Automated tests            |          1,518 | Last static scan on manifest commit: Python `def test_*` functions              |
 | Trino integration tests    |             34 | `def test_*` in the two modules the PR-blocking gate executes                    |
 | Docker Compose services    |             30 | 26 long-running + 4 one-shot initialization/migration jobs                      |
-| CDC current-state rows     | 10,000 / 30,000 | Customer / account rows after consolidation                                    |
+| CDC current-state rows     | 0 / 0 | Customer / account rows observed in the recorded run                                    |
 
-> **Measured 2026-09-30 after the audit remediation and a reseed** (`cob_dt` 2026-09-29; the
-> manifest's `git_commit` names the exact commit). Compared with the previous promotion
-> (2026-09-29): Silver SCD2 dimensions **2 → 4** (product and branch now keep history),
-> SCD1 **8 → 6**, Airflow DAG files / DAGs **20 / 21 → 18 / 19** (two dead DAGs removed),
-> `def test_*` functions **972 → 1,142**. The current static scan reports 1,518; the historical comparison and current inventory are separate observations. The dbt rows come from
-> `dbt build --vars '{"cob_dt": …}'` and are not bound to the manifest. See
-> [CHANGELOG](CHANGELOG.md#unreleased--audit-remediation-2026-09-30).
+> The main DAGs cover seven streams and three consolidation targets. The eighth stream and fourth target belong to the isolated TD22 fixture. Online and QR streams use a 10-minute watermark and hash the JSON payload, including operation, timestamp and row values. Exact retries collapse while distinct updates survive. A retry with changed metadata may remain. Existing checkpoints retain old key values until expiry, so a replay across the upgrade can pass once.
 
 **Curated transactions** replaces the previous `4.6M+` claim. That figure counted
 `COUNT(*)` across accumulated full-snapshot fact partitions, so the same
@@ -307,11 +295,11 @@ transactions were counted once per `cob_dt`. The verified figure counts distinct
 `(domain, transaction_id)` pairs within a single snapshot:
 
 ```text
-account  1,200,000
-card       600,000
-online     500,000
+account  12,000
+card       6,000
+online     5,000
 ─────────────────
-total    2,300,000  distinct curated transaction records
+total    23,000  distinct curated transaction records
 ```
 
 **Automated tests** counts source-level `def test_*` functions. The manifest's static scan found 1,518 functions on its recorded commit; this count can change with later code commits. The pytest node count
@@ -502,7 +490,7 @@ Batch ingestion is driven by reusable YAML configuration and Spark ETL jobs.
 ## Bronze Batch
 
 The Bronze Batch layer stores source-aligned data ingested through PostgreSQL JDBC:
-one full snapshot per `cob_dt` for 19 reference/dimension tables, and one **business day** per
+one full snapshot per `cob_dt` for 20 reference/dimension tables, and one **business day** per
 `cob_dt` for the three transaction tables (ADR-0018: a daily run reads only that day's
 transactions; a new stack backfills history once). **Every** Bronze table is partitioned by `cob_dt`.
 `overwritePartitions()` on an unpartitioned table replaces the whole table — 18 of the
@@ -532,8 +520,8 @@ Bronze Batch
 
 The batch Silver layer contains:
 
-- **10 dimensions**
-  - 4 SCD Type 2 — the assignment requires history for customer, account, product and branch
+- **12 dimensions**
+  - 6 SCD Type 2
   - 6 SCD Type 1
 - **6 fact tables**
 
@@ -543,6 +531,8 @@ The batch Silver layer contains:
 - `dim_account`
 - `dim_product`
 - `dim_branch`
+- `dim_merchant`
+- `dim_store`
 
 Hybrid Type 2 + Type 1: a change in a `tracked_columns` attribute closes the current
 version and opens a new one; a change in any other attribute overwrites the current
@@ -573,14 +563,11 @@ of an earlier date sees that date's dimensions.
 Within one verified Silver snapshot the transaction facts hold:
 
 ```text
-2,300,000 distinct curated transaction records
-account 1,200,000 · card 600,000 · online 500,000
+23,000 distinct curated transaction records
+account 12,000 · card 6,000 · online 5,000
 ```
 
-Counted as distinct `(domain, transaction_id)` pairs. Silver facts are full
-snapshots per `cob_dt`, so a plain `COUNT(*)` across all partitions counts the
-same transaction once per snapshot — that is what the retired `4.6M+` figure
-was measuring.
+Counted as distinct `(domain, transaction_id)` pairs. The transaction facts use business-day partitions. The retired 4.6M estimate counted repeat observations across historical full snapshots.
 
 ---
 
@@ -624,8 +611,8 @@ Gold is produced from the **batch Silver analytical model**.
 Current portfolio baseline:
 
 ```text
-18 historical Gold tables   (Spark, partitioned by cob_dt)
-16 current-serving tables   (dbt via Trino, iceberg.serving.*)
+19 historical Gold tables   (Spark, partitioned by cob_dt)
+23 current-serving tables   (dbt via Trino, iceberg.serving.*)
 ```
 
 The 8 `gold.*_current` CTAS tables and the Spark-only
@@ -684,7 +671,7 @@ CDC provides a near-real-time change stream without repeatedly scanning entire P
 - 3 Debezium connectors
 - 12 Kafka CDC topics
 - Spark Structured Streaming
-- 6 append-only Bronze CDC tables
+- 7 main Bronze streams (6 Debezium and 1 QR producer) plus 1 isolated E2E stream
 - CDC validation
 - CDC Dead Letter Queue
 - Config-driven Silver Current consolidation
@@ -776,7 +763,7 @@ The engine performs:
 
 - incremental CDC reads
 - business-key deduplication
-- persisted progress tracking per target table (timestamp + batch id)
+- persisted progress tracking per target table (Iceberg snapshot ID)
 - INSERT handling
 - UPDATE handling
 - DELETE handling
@@ -786,12 +773,13 @@ The engine performs:
 
 ---
 
-## Verified Current-State Tables
+## Main consolidation targets
 
-| Bronze CDC Source          | Silver Current Target         |   Rows |
-| -------------------------- | ----------------------------- | -----: |
-| `bronze.core_customer_cdc` | `silver.dim_customer_current` | 10,000 |
-| `bronze.core_account_cdc`  | `silver.dim_account_current`  | 30,000 |
+| Bronze CDC source | Silver Current target | Rows recorded on 2026-11-23 |
+| --- | --- | ---: |
+| `bronze.core_customer_cdc` | `silver.dim_customer_current` | 0 |
+| `bronze.core_account_cdc` | `silver.dim_account_current` | 0 |
+| `bronze.online_transaction_cdc` | `silver.fact_online_transaction_current` | Unmeasured |
 
 Current-state semantics:
 
@@ -883,26 +871,14 @@ move the current state backwards.
 
 ### Current limitation — stated plainly
 
-The watermark is **not** partition-aware, and Kafka offsets are not persisted on
-the valid-event path. Progress is tracked per table, not per
-`(topic, partition)`:
-
-```text
-implemented today   : progress = Iceberg snapshot id; ordering = CDC timestamp + Spark batch id
-not implemented yet : per-partition Kafka offset watermark
-```
-
-This is sufficient for restart-safe, idempotent replay — reprocessing the same
-events produces the same Silver state — but it does not provide per-partition
-progress or offset-level replay. Those require persisting Kafka metadata into
-the valid Bronze CDC path first. The evidence manifest tracks this explicitly:
+Progress is tracked per Iceberg table. Bronze stores Kafka partition and offset for valid events. Within each run, Spark orders changes by CDC timestamp, Spark batch ID and Kafka offset. Offsets only order records within a partition. The evidence manifest tracks this explicitly:
 
 ```yaml
 consolidation_watermark:
   implementation: iceberg_snapshot_id
-  event_ordering: cdc_timestamp_ms_then_spark_batch_id
+  event_ordering: cdc_timestamp_ms_then_spark_batch_id_then_kafka_offset
   partition_aware: false
-  kafka_offsets_persisted_in_valid_bronze: false
+  kafka_offsets_persisted_in_valid_bronze: true
 ```
 
 ---
@@ -1321,13 +1297,13 @@ Spark
 │
 ├── Bronze
 ├── Silver
-└── Historical Gold (18 tables, partitioned by cob_dt)
+└── Historical Gold (19 tables, partitioned by cob_dt)
           │
           ▼
       dbt via Trino
           │
           ▼
-Current Serving Layer (16 materialized Iceberg tables)
+Current Serving Layer (23 materialized Iceberg tables)
           │
           ├── Trino
           └── SQL consumers
@@ -1354,10 +1330,10 @@ warehouse as `lakehouse`. Same data, two engine-local names.
 
 dbt acts as the **serving publisher**, not the primary transformation engine.
 Historical analytical transformations remain in Spark Gold, while dbt
-materializes 16 current-serving tables through Trino for a requested `cob_dt`.
+materializes 23 current-serving tables through Trino for a requested `cob_dt`.
 
 ```text
-19 dbt serving models  →  iceberg.serving.*
+23 dbt serving models  →  iceberg.serving.*
 ```
 
 Serving models are `materialized: table`, not views: the Trino Iceberg REST
@@ -1881,7 +1857,7 @@ A portfolio project is judged on whether it behaves like production, not on whet
 | Observability | Freshness exporter + Prometheus + Grafana + Alertmanager | `docker/monitoring/`, README §Observability |
 | CI/CD | Lint, unit tests, security scan, Trino integration test | `.github/workflows/`, `scripts/lint.sh` |
 
-**Two gaps deliberately not yet closed** (documented, not hidden): end-of-day **streaming = batch** revenue reconciliation, and a **Gold → PostgreSQL serving** path for sub-second real-time consumers. Both are sized in [ADR-0019](docs/02-architecture/adr/0019-postgres-serving-for-realtime.md).
+Merchant reconciliation runs separately at 22:00 ICT. The scheduled PostgreSQL sync waits for `SERVING_COMPLETE` and mirrors 21 configured tables. Its daily cadence does not guarantee real-time freshness.
 
 ---
 
@@ -1894,7 +1870,7 @@ Current boundaries include:
 - Spark runs as a small local cluster rather than a large distributed deployment.
 - Kafka is not deployed as a production HA multi-broker cluster.
 - Airflow uses a local production-like configuration rather than distributed HA.
-- CDC consolidation currently targets only **customer** and **account**.
+- CDC consolidation currently targets **customer**, **account** and **online transaction**.
 - Other CDC datasets remain append-only Bronze history.
 - Gold analytics remain batch-derived.
 - Churn-risk logic is rule-based rather than an ML prediction model.
@@ -1945,7 +1921,7 @@ FEATURE FREEZE
 
 ## P1 — CDC Consolidation ✅
 
-- Bronze CDC → Silver Current for customer and account
+- Bronze CDC → Silver Current for customer, account and online transaction
 - generic YAML-configured consolidation engine
 - persisted watermarks (timestamp + Spark batch id)
 - business-key deduplication
@@ -2150,7 +2126,7 @@ They do not replace the physical processing flow.
 
 # Interview-Ready Summary
 
-> I built a production-like banking data platform with separate scheduled batch and near-real-time CDC paths. The batch pipeline uses Spark, Iceberg, and MinIO to build SCD1/SCD2 dimensions, fact tables, and Gold analytical marts. In parallel, Debezium captures PostgreSQL WAL changes into Kafka, Spark Structured Streaming validates and persists append-only Bronze CDC events, and a config-driven consolidation engine derives customer and account current-state tables using timestamp+batch-id watermarks, deduplication, and idempotent Iceberg MERGE. The platform also includes Airflow orchestration, Trino/dbt analytical publication, OpenMetadata governance, Data Quality, DLQ-based error isolation, CI/CD, and lightweight CDC freshness observability.
+> I built a production-like banking data platform with separate scheduled batch and near-real-time CDC paths. The batch pipeline uses Spark, Iceberg, and MinIO to build SCD1/SCD2 dimensions, fact tables, and Gold analytical marts. In parallel, Debezium captures PostgreSQL WAL changes into Kafka, Spark Structured Streaming validates and persists append-only Bronze CDC events, and a config-driven consolidation engine derives customer, account and online transaction current-state tables using Iceberg snapshot watermarks, deduplication, and idempotent Iceberg MERGE. The platform also includes Airflow orchestration, Trino/dbt analytical publication, OpenMetadata governance, Data Quality, DLQ-based error isolation, CI/CD, and lightweight CDC freshness observability.
 
 ---
 

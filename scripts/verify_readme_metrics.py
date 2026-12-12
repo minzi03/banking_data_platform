@@ -133,7 +133,19 @@ def _verify_one(manifest, readme, path, location, claim, note, errors, checked) 
         errors.append(f"manifest_path không tồn tại: {path}")
         return
 
-    # Binding tro vao mot nhanh (nhieu so) -> chi kiem claim co mat.
+    if path == "metrics.cdc.current_state":
+        # The table publishes a customer/account pair. Check both in order.
+        counts = [get_path(value, f"{table}.rows") for table in ("dim_customer_current", "dim_account_current")]
+        if not all(isinstance(count, int) for count in counts):
+            errors.append(f"{path}: missing customer/account row counts")
+            return
+        expected = " / ".join(f"{count:,}" for count in counts)
+        if f"| {expected} |" not in claim:
+            errors.append(f"README drift [{location}]: expected {expected} for {path}")
+            return
+        checked.append(f"[{location}] {claim}  ->  {path} = {expected}")
+        return
+
     if isinstance(value, dict):
         checked.append(f"[{location}] {claim}  ->  {path} (nhóm metric, kiểm sự hiện diện)")
         return

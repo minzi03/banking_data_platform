@@ -219,18 +219,18 @@ Nói cách khác: **dự án mang ground-truth label qua ba tầng rồi không 
 `data_generator/generators/digital_banking.py`:
 
 ```python
-fraud_rate = config.get("fraud_rate", 0.008)      # 0,8%
+fraud_rate = config.get("fraud_rate", 0.008)  # 0,8%
 high_risk_rate = config.get("high_risk_rate", 0.05)  # 5% location là high-risk
 
 if random.random() < fraud_rate:
     is_fraud = 1
     # Correlate fraud with high-risk locations
     if high_risk_location_ids and random.random() < 0.35:
-        location_id = random.choice(high_risk_location_ids)   # ← TÍN HIỆU THẬT
+        location_id = random.choice(high_risk_location_ids)  # ← TÍN HIỆU THẬT
     # Fraud tends to be higher amounts
     if random.random() < 0.4:
-        amount = round(random.uniform(amount_range[1]*0.6, amount_range[1]), 2)
-    fraud_reason = random.choice(fraud_reasons)               # ← vẫn ngẫu nhiên
+        amount = round(random.uniform(amount_range[1] * 0.6, amount_range[1]), 2)
+    fraud_reason = random.choice(fraud_reasons)  # ← vẫn ngẫu nhiên
 ```
 
 Độ mạnh tín hiệu location:

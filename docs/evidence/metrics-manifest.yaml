@@ -897,7 +897,7 @@ readme_bindings:
   manifest_path: metrics.platform.docker_services.compose_defined.value
 - readme_claim: 26 long-running + 4 one-shot initialization/migration jobs
   manifest_path: metrics.platform.docker_services.long_running.value
-- readme_claim: '| CDC current-state rows     | 10,000 / 30,000 |'
+- readme_claim: '| CDC current-state rows     | 0 / 0 |'
   manifest_path: metrics.cdc.current_state
 - readme_claim: '| Median local source→Silver | 409.8s |'
   manifest_path: metrics.cdc_freshness.median_seconds

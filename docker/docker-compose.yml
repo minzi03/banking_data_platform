@@ -78,6 +78,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__DEFAULT_TIMEZONE: "Asia/Ho_Chi_Minh"
     AIRFLOW__CORE__DAGS_FOLDER: /opt/project/airflow/dags
     AIRFLOW__CORE__PLUGINS_FOLDER: /opt/project/airflow/plugins
+    # Limit parser workers in all Airflow processes; scheduler startup is memory-sensitive.
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
+    # DAGs import shared ops helpers while the DagBag parses modules (not only at task runtime).
+    PYTHONPATH: /opt/project/code_etl/shared/ops
     TZ: "Asia/Ho_Chi_Minh"
     AIRFLOW__LOGGING__REMOTE_LOGGING: "true"
     AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER: "s3://${MINIO_BUCKET}/airflow-logs"
@@ -901,6 +905,9 @@ services:
       - TZ=Asia/Ho_Chi_Minh
       - TRINO_USER=superset
       - TRINO_CA_CERT=/etc/trino-ca/trino.pem
+      - TRINO_HOST=trino
+      - TRINO_PORT=8443
+      - TRINO_CATALOG=iceberg
     volumes:
       - superset-home:/app/superset_home
       - ./superset/dashboards:/app/dashboards:ro
@@ -941,6 +948,9 @@ services:
       - TZ=Asia/Ho_Chi_Minh
       - TRINO_USER=superset
       - TRINO_CA_CERT=/etc/trino-ca/trino.pem
+      - TRINO_HOST=trino
+      - TRINO_PORT=8443
+      - TRINO_CATALOG=iceberg
     volumes:
       - superset-home:/app/superset_home
       - ./superset/dashboards:/app/dashboards:ro
@@ -1090,6 +1100,12 @@ services:
       TRINO_USER: freshness_exporter
       TRINO_CA_CERT: /etc/trino-ca/trino.pem
       PORT: "9119"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9119/health', timeout=4).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     volumes:
       - ./secrets/trino/trino.pem:/etc/trino-ca/trino.pem:ro
     mem_limit: 128m

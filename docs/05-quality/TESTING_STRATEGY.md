@@ -417,10 +417,11 @@ riêng, đứng ngoài phần parametrize:
 
 ```python
 def test_markdown_files_are_found():
-    assert len(MARKDOWN_FILES) >= 30    # git ls-files hỏng → mọi test dưới xanh vô nghĩa
+    assert len(MARKDOWN_FILES) >= 30  # git ls-files hỏng → mọi test dưới xanh vô nghĩa
+
 
 def test_internal_links_are_found():
-    assert total >= 100                 # regex trích link hỏng → cũng vậy
+    assert total >= 100  # regex trích link hỏng → cũng vậy
 ```
 
 Bất kỳ test nào lấy tập đầu vào từ hệ thống file, `git`, hay một query đều cần

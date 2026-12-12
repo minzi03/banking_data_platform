@@ -1,10 +1,10 @@
 """
-Gold layer DAG — 15 Gold job: 6 mart360 + 4 segmentation + 1 time_analytics + 4 risk.
+Gold layer DAG — 19 Gold job: 7 mart360 + 4 segmentation + 4 time_analytics + 4 risk.
 
 Luồng thực thi:
   1. dag_start ghi cờ R
   2. Kiểm tra silver_all_dag đã hoàn thành
-  3. Chạy 14 Gold job độc lập (Phase 1; max_active_tasks=1 nên chạy tuần tự)
+  3. Chạy 18 Gold job độc lập (Phase 1; max_active_tasks=1 nên chạy tuần tự)
   4. Chạy campaign_target (Phase 2 — depends on Phase 1)
   5. dag_end ghi cờ S
 """
@@ -12,20 +12,20 @@ Luồng thực thi:
 from datetime import timedelta
 
 import pendulum
+from cob_dt import COB_DT
+from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.utils.task_group import TaskGroup
 
-from etl_flag import make_start_flag_task, make_end_flag_task, upstream_success_sql
-from cob_dt import COB_DT
-
 # ─── Constants ────────────────────────────────────────────────────────────────
-DAG_ID           = "gold_all_dag"
-DATA_COB_DT      = COB_DT  # xem airflow/plugins/cob_dt.py
+DAG_ID = "gold_all_dag"
+DATA_COB_DT = COB_DT  # xem airflow/plugins/cob_dt.py
 POSTGRES_CONN_ID = "postgres-etl"
-GOLD_BASE        = "/opt/project/code_etl/gold"
-GOLD_BASE_JOB    = f"{GOLD_BASE}/base_job"
+GOLD_BASE = "/opt/project/code_etl/gold"
+GOLD_BASE_JOB = f"{GOLD_BASE}/base_job"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
@@ -42,27 +42,28 @@ DEFAULT_ARGS = {
 # (table_name, config_file)
 PHASE1_JOBS = [
     # mart360
-    ("mart_customer_360",            "mart360/customer_360.yml"),
-    ("customer_balance_summary",     "mart360/customer_balance_summary.yml"),
+    ("mart_customer_360", "mart360/customer_360.yml"),
+    ("customer_balance_summary", "mart360/customer_balance_summary.yml"),
     ("customer_transaction_summary", "mart360/customer_transaction_summary.yml"),
-    ("customer_product_summary",     "mart360/customer_product_summary.yml"),
-    ("customer_card_summary",        "mart360/customer_card_summary.yml"),
-    ("customer_loan_summary",        "mart360/customer_loan_summary.yml"),
-    ("merchant_360",                 "mart360/merchant_360.yml"),
+    ("customer_product_summary", "mart360/customer_product_summary.yml"),
+    ("customer_card_summary", "mart360/customer_card_summary.yml"),
+    ("customer_loan_summary", "mart360/customer_loan_summary.yml"),
+    ("merchant_360", "mart360/merchant_360.yml"),
     # segments (independent)
-    ("rfm_segment",          "segmentation/rfm_segment.yml"),
-    ("churn_prediction",     "segmentation/churn_prediction.yml"),
-    ("cross_sell_segment",   "segmentation/cross_sell_segment.yml"),
+    ("rfm_segment", "segmentation/rfm_segment.yml"),
+    ("churn_prediction", "segmentation/churn_prediction.yml"),
+    ("cross_sell_segment", "segmentation/cross_sell_segment.yml"),
     # time_analytics
+    ("region_monthly_summary", "time_analytics/region_monthly_summary.yml"),
     ("branch_monthly_summary", "time_analytics/branch_monthly_summary.yml"),
     # merchant QR/POS (khoá new2)
     ("merchant_daily_summary", "time_analytics/merchant_daily_summary.yml"),
-    ("merchant_ranking",       "time_analytics/merchant_ranking.yml"),
+    ("merchant_ranking", "time_analytics/merchant_ranking.yml"),
     # risk
-    ("loan_portfolio_risk",    "risk/loan_portfolio_risk.yml"),
-    ("fraud_risk_txn",         "risk/fraud_risk_txn.yml"),
-    ("aml_monitoring",         "risk/aml_monitoring.yml"),
-    ("loan_delinquency",       "risk/loan_delinquency.yml"),
+    ("loan_portfolio_risk", "risk/loan_portfolio_risk.yml"),
+    ("fraud_risk_txn", "risk/fraud_risk_txn.yml"),
+    ("aml_monitoring", "risk/aml_monitoring.yml"),
+    ("loan_delinquency", "risk/loan_delinquency.yml"),
 ]
 
 # Phase 2: Depends on Phase 1
@@ -145,7 +146,7 @@ with TaskGroup("phase2_dependent", dag=dag) as phase2_group:
 dag_end = make_end_flag_task("dag_end", DAG_ID, "gold", dag, cob_dt=DATA_COB_DT)
 
 # ── 6. Cờ GOLD_COMPLETE — contract cho downstream ────────────────────────────
-# Hiện tại chỉ có MỘT Gold producer DAG chạy cả 15 job (mart360 + segmentation
+# Hiện tại chỉ có MỘT Gold producer DAG chạy cả 19 job (mart360 + segmentation
 # + time_analytics), nên về mặt kỹ thuật downstream có thể sensor thẳng
 # `gold_mart360_dag`. Nhưng làm vậy trói downstream vào TÊN DAG:
 # nếu sau này Gold tách thành nhiều producer, mọi consumer phải sửa theo.
@@ -154,16 +155,12 @@ dag_end = make_end_flag_task("dag_end", DAG_ID, "gold", dag, cob_dt=DATA_COB_DT)
 #     "toàn bộ Gold của cob_dt=D đã hoàn tất"
 # Khi Gold tách DAG, chỉ producer cuối cùng ghi cờ này; consumer không đổi.
 #
-# Cờ nằm SAU phase2 nên chỉ được ghi khi cả 15 Gold job đã thành công.
+# Cờ nằm SAU phase2 nên chỉ được ghi khi cả 19 Gold job đã thành công.
 GOLD_COMPLETE_FLAG = "GOLD_COMPLETE"
-gold_complete = make_end_flag_task(
-    "gold_complete", GOLD_COMPLETE_FLAG, "gold", dag, cob_dt=DATA_COB_DT
-)
+gold_complete = make_end_flag_task("gold_complete", GOLD_COMPLETE_FLAG, "gold", dag, cob_dt=DATA_COB_DT)
 # Chạy lại một cob_dt: R đầu lượt che GOLD_COMPLETE cũ, để dbt không publish từ Gold
 # đang ghi dở (upstream_success_sql đọc dòng cờ mới nhất).
-gold_complete_reset = make_start_flag_task(
-    "gold_complete_reset", GOLD_COMPLETE_FLAG, "gold", dag, cob_dt=DATA_COB_DT
-)
+gold_complete_reset = make_start_flag_task("gold_complete_reset", GOLD_COMPLETE_FLAG, "gold", dag, cob_dt=DATA_COB_DT)
 
 # ─── Dependencies ─────────────────────────────────────────────────────────────
 dag_start >> gold_complete_reset >> check_silver >> phase1_group >> phase2_group >> dag_end >> gold_complete

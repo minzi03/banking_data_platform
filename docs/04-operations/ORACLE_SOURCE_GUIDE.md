@@ -32,9 +32,9 @@ Ba mảnh đã tồn tại và **giờ được test chặt**:
 ```python
 _DRIVER_MAP = {
     "jdbc:postgresql:": "org.postgresql.Driver",
-    "jdbc:oracle:":     "oracle.jdbc.OracleDriver",   # ← đã có
-    "jdbc:mysql:":      "com.mysql.cj.jdbc.Driver",
-    "jdbc:sqlserver:":  "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "jdbc:oracle:": "oracle.jdbc.OracleDriver",  # ← đã có
+    "jdbc:mysql:": "com.mysql.cj.jdbc.Driver",
+    "jdbc:sqlserver:": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
 }
 ```
 

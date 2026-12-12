@@ -121,3 +121,13 @@ class TestNumberFormatting:
 
     def test_a_different_number_is_not_accepted(self):
         assert "2.4 million" not in verifier.normalise_number(2_300_000)
+
+
+def test_current_state_counts_are_verified_individually(manifest, readme):
+    from copy import deepcopy
+
+    for table in ("dim_customer_current", "dim_account_current"):
+        changed = deepcopy(manifest)
+        changed["metrics"]["cdc"]["current_state"][table]["rows"] += 1
+        errors, _ = verifier.verify(changed, readme)
+        assert any("metrics.cdc.current_state" in error for error in errors)

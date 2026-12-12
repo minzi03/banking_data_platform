@@ -73,6 +73,8 @@ Mart churn dùng quy tắc theo thời gian kể từ giao dịch cuối. Các s
 
 ## Đường CDC và đối soát
 
+DAG chính có 7 luồng và 3 bảng current. Cấu hình E2E riêng nâng tổng số lên 8 và 4. Online và QR dùng watermark 10 phút và SHA-256 của payload để loại bản phát lại giống hệt, giữ các thay đổi khác nhau cùng mã giao dịch. Khi nâng cấp, khóa cũ còn trong checkpoint có thể khiến một bản phát lại lọt qua.
+
 Debezium đọc WAL của PostgreSQL, đưa sự kiện vào Kafka và để Spark xử lý theo micro-batch. Bronze CDC giữ lịch sử dạng append-only. Bản ghi lỗi được đưa sang DLQ. Checkpoint giữ tiến độ đọc Kafka. DAG consolidation chạy mỗi 10 phút, cập nhật `dim_customer_current`, `dim_account_current` và `fact_online_transaction_current`.
 
 Engine consolidation lưu snapshot Iceberg cuối đã xử lý và chỉ tiến watermark sau khi ghi đích thành công. Trong mỗi lượt, job chọn sự kiện mới nhất theo khóa trước khi `MERGE` vào bảng current. Event contract có topic registry, JSON Schema, kiểm tra tương thích và ledger cho luồng governed event. [Thiết kế CDC](docs/02-architecture/cdc-pipeline.md) · [Engine consolidation](code_etl/cdc/consolidation/cdc_consolidation.py) · [Event contract](docs/03-data/event-contract-rollout.md)
@@ -139,14 +141,26 @@ python -m pytest -m "not integration"
 python scripts/verify_readme_metrics.py
 ```
 
-Lệnh kiểm chứng README đối chiếu các chỉ số trong bản tiếng Anh với manifest. Bộ integration có hướng dẫn dựng hạ tầng trong tài liệu kiểm thử.
+Lệnh kiểm chứng README đối chiếu các chỉ số trong bản tiếng Anh với manifest. Để chạy 34 test Trino trên stack chính đã có dữ liệu Bronze, Silver và Gold, dùng môi trường Python đã cài `trino` và chứng chỉ trong `docker/secrets/trino`. Các test đọc bằng tài khoản `manifest_collector`. Chạy trong PowerShell tại thư mục gốc dự án.
+
+```powershell
+$env:BANKING_TEST_STACK = "full"
+python -m pytest tests/integration -m integration -q
+Remove-Item Env:BANKING_TEST_STACK
+```
+
+Mặc định bộ test dùng container `ci-trino` của CI. Nhóm Spark chạy riêng trên Linux với PySpark 3.5.3, Java 17 và dữ liệu kiểm thử cục bộ.
+
+```bash
+python -m pytest tests/bronze tests/cdc tests/silver tests/gold -m integration -q
+```
 
 ## Phạm vi hiện tại
 
 - Dữ liệu là dữ liệu mô phỏng và stack hướng đến phát triển local. Nhịp micro-batch, cron consolidation và lịch đồng bộ PostgreSQL quyết định độ trễ từng tầng.
 - CDC hỗ trợ replay theo checkpoint và watermark. Bảng current-state xóa dòng khi nhận delete, nên sự kiện cũ đến muộn có thể tạo lại khóa đã xóa. Phạm vi bảo đảm replay được mô tả trong [ADR về thứ tự CDC](docs/02-architecture/adr/0010-cdc-event-ordering.md).
 - Giao dịch có `merchant_id`. KPI theo cửa hàng cần thêm liên kết giao dịch với `store_id`. Bằng chứng settlement hiện tập trung vào số lượt và tổng tiền ở grain tổng hợp.
-- Số liệu công bố gắn với lần đo cụ thể. Chẳng hạn, con số **2,3 triệu giao dịch tài chính phân biệt** trong manifest được tính qua ba miền tài khoản, thẻ và online theo định nghĩa của lần đo. [Manifest](docs/evidence/metrics-manifest.yaml)
+- [Manifest](docs/evidence/metrics-manifest.yaml) ngày 23/11/2026 tại `3d4313f` ghi nhận **23.000 giao dịch phân biệt** cho `cob_dt=2026-10-16`, gồm 12.000 tài khoản, 6.000 thẻ và 5.000 online. Trino thấy 23 bảng serving. Hai bảng CDC current của khách hàng và tài khoản đều có 0 dòng. Trạng thái `warning` do số liệu README lệch tại thời điểm đo.
 
 ## Cấu trúc repo
 

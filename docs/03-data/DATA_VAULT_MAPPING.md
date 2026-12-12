@@ -152,10 +152,12 @@ Data Vault 2.0 uses SHA-256 hash keys for indexing:
 ```python
 import hashlib
 
+
 def generate_hash_key(*values) -> str:
     """Generate SHA-256 hash key from business key values."""
     combined = "|".join(str(v) for v in values)
     return hashlib.sha256(combined.encode()).hexdigest()
+
 
 # Example:
 # hub_customer_hk = generate_hash_key("001234567890")  # CCCD

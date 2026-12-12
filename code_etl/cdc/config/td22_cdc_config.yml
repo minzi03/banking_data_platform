@@ -6,6 +6,8 @@ kafka:
   max_offsets_per_trigger: 100000
 
 dedup:
+  # Giữ lại các phiên bản khác nhau của cùng một giao dịch.
+  fingerprint_payload: true
   watermark_delay: "10 minutes"
   keys: [transaction_id]
 

@@ -10,12 +10,11 @@ get_target_table comes from common_utils which has no heavy deps.
 """
 
 import ast
-import importlib.util
-import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
+
+from code_etl.silver.base_job.common_utils import get_target_table
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 ETL_ROOT = PROJECT_ROOT / "code_etl"
@@ -42,22 +41,6 @@ for node in ast.walk(tree):
 _ns = {}
 exec(validate_config_code, _ns)
 validate_config = _ns["validate_config"]
-
-
-# Import get_target_table from common_utils via importlib
-# common_utils imports utils.sql_renderer which needs mocking
-sys.modules["utils"] = MagicMock()
-sys.modules["utils.yaml_loader"] = MagicMock()
-sys.modules["utils.logger"] = MagicMock()
-sys.modules["utils.sql_renderer"] = MagicMock()
-
-_spec_common = importlib.util.spec_from_file_location(
-    "common_utils_silver", str(ETL_ROOT / "silver" / "base_job" / "common_utils.py")
-)
-_common_mod = importlib.util.module_from_spec(_spec_common)
-_spec_common.loader.exec_module(_common_mod)
-
-get_target_table = _common_mod.get_target_table
 
 
 class TestValidateConfig:

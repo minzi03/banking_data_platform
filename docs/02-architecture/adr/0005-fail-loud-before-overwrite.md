@@ -28,10 +28,10 @@ Cả hai đều tệ hơn một exception. Một job chết thì có người s�
 Chặn **trước khi ghi**, không báo sau khi ghi. Ba lớp trong `code_etl/gold/base_job/gold_job.py`:
 
 ```python
-assert_source_snapshots(spark, config, cob_dt, logger)   # ① partition nguồn có tồn tại?
+assert_source_snapshots(spark, config, cob_dt, logger)  # ① partition nguồn có tồn tại?
 result_df = load_source_df(spark, config, cob_dt)
-assert_non_empty(result_df, config, cob_dt, logger)      # ② kết quả có rỗng không?
-if not table_exists(spark, target):                      # ③ bảng đích có tồn tại?
+assert_non_empty(result_df, config, cob_dt, logger)  # ② kết quả có rỗng không?
+if not table_exists(spark, target):  # ③ bảng đích có tồn tại?
     create_iceberg_table_if_not_exists(result_df, target, logger)
 result_df.writeTo(target).overwritePartitions()
 ```

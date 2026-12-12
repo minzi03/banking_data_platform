@@ -1,8 +1,9 @@
-from __future__ import annotations
 """
 CSV Export Writer — Banking Data Platform
 Writes generated data to CSV files for non-PostgreSQL consumers.
 """
+
+from __future__ import annotations
 
 import csv
 import logging
@@ -36,8 +37,7 @@ class CsvWriter:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         logger.info("CSV output directory: %s", self.output_dir)
 
-    def write_rows(self, schema: str, table: str, columns: list[str], rows: list[tuple],
-                   append: bool = False):
+    def write_rows(self, schema: str, table: str, columns: list[str], rows: list[tuple], append: bool = False):
         """
         Write rows to CSV file.
 

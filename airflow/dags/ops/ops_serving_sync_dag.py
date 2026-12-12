@@ -9,17 +9,18 @@ DAG này đồng bộ các bảng serving từ Iceberg sang PostgreSQL bằng up
 (staging → ON CONFLICT DO UPDATE). Chạy sau khi tầng serving đã được build.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pendulum
-from cob_dt import COB_DT
+from cob_dt import COB_DT, cob_dt_from_context
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
-from pipeline_run_audit import PipelineRun, connect_from_env, insert_run
+from pipeline_run_audit import PipelineRun, insert_run
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
 from airflow.providers.common.sql.sensors.sql import SqlSensor
+from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 DAG_ID = "ops_serving_sync_dag"
 APPLICATION_PATH = "/opt/project/code_etl/serving/sync_postgres.py"
@@ -31,7 +32,7 @@ def audit_run(status: str, **context) -> None:
     task_instance = context["task_instance"]
     start = task_instance.start_date or pendulum.now("Asia/Ho_Chi_Minh")
     completed = pendulum.now("Asia/Ho_Chi_Minh")
-    connection = connect_from_env()
+    connection = PostgresHook(postgres_conn_id=POSTGRES_ETL_CONN_ID).get_conn()
     try:
         insert_run(
             connection,
@@ -39,7 +40,7 @@ def audit_run(status: str, **context) -> None:
                 dag_id=DAG_ID,
                 task_id=task_instance.task_id,
                 status=status,
-                cob_dt=pendulum.parse(COB_DT).date(),
+                cob_dt=date.fromisoformat(cob_dt_from_context(context)),
                 execution_time_s=max((completed - start).total_seconds(), 0),
                 error_message=str(context.get("exception")) if status == "FAILED" else None,
                 started_at=start,
@@ -86,7 +87,7 @@ dag = DAG(
 wait_serving = SqlSensor(
     task_id="wait_dbt_serving_publish",
     conn_id=POSTGRES_ETL_CONN_ID,
-    sql=upstream_success_sql("dbt_serving_publish", COB_DT),
+    sql=upstream_success_sql("SERVING_COMPLETE", COB_DT),
     poke_interval=120,
     timeout=7200,
     mode="reschedule",
