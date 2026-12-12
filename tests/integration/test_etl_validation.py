@@ -179,13 +179,20 @@ class TestCrossLayer:
 
     @pytest.mark.integration
     def test_gold_customer_count_matches_silver(self):
-        """Gold mart_customer_360 should match Silver current customers."""
-        silver_result = run_trino_query("SELECT COUNT(*) FROM dim_customer WHERE is_current = 1", schema="silver")
-        silver_count = int(silver_result[0]) if silver_result else 0
+        """Compare one Gold snapshot to Silver versions valid on the same day."""
+        result = run_trino_query(
+            """
+            WITH latest AS (SELECT MAX(cob_dt) AS d FROM gold.mart_customer_360)
+            SELECT
+                (SELECT COUNT(*) FROM gold.mart_customer_360 WHERE cob_dt = (SELECT d FROM latest)),
+                (SELECT COUNT(*) FROM silver.dim_customer
+                 WHERE (SELECT d FROM latest) BETWEEN effective_from AND effective_to)
+            """,
+            schema="gold",
+        )
+        gold_count, silver_count = map(int, result[0].split(","))
+        assert gold_count > 0 and silver_count > 0
 
-        gold_count = get_row_count("mart_customer_360", schema="gold")
-
-        # Gold should have similar count to Silver current
         # Allow 10% difference due to filtering
         assert abs(gold_count - silver_count) / max(silver_count, 1) < 0.1, (
             f"Gold ({gold_count}) differs significantly from Silver ({silver_count})"

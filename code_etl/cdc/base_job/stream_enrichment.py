@@ -40,6 +40,8 @@ def enrich_batch(spark: SparkSession, df: DataFrame, joins: list[dict], batch_id
     out = df
     for j in joins:
         dim = spark.table(j["dim_table"])  # đọc lại mỗi micro-batch → refresh
+        if j.get("current_only"):
+            dim = dim.filter(dim["is_current"] == 1)
         on_pairs = j["on"]
         prefix = j.get("prefix", "")
 
@@ -71,8 +73,7 @@ def write_enrichment(spark: SparkSession, df: DataFrame, target: str, batch_id: 
         return 0
     rows = df.count()
     # Bảng đích do enrichment sở hữu — tạo từ schema kết quả ở lần đầu.
-    tables = spark.sql("SHOW TABLES IN silver").filter("tableName LIKE 'stream_enriched_%'").collect()
-    exists = any(r["tableName"] == target.split(".")[-1] for r in tables)
+    exists = spark.catalog.tableExists(target)
     if not exists:
         df.writeTo(target).using("iceberg").create()
     else:

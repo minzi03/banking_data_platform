@@ -113,3 +113,16 @@ class TestWriteEnrichment:
     def test_empty_df_returns_zero(self, spark, events):
         empty = events.filter("1 = 0")
         assert enr.write_enrichment(spark, empty, "lakehouse.silver.stream_enriched_x", 1) == 0
+
+
+def test_account_config_joins_only_current_branch(spark):
+    import yaml
+
+    config = yaml.safe_load((BASE_JOB.parent / "config/cdc_core_account.yml").read_text(encoding="utf-8"))
+    join = config["enrichment"]["joins"][0]
+    spark.sql("""CREATE OR REPLACE TEMP VIEW branch_history AS SELECT * FROM VALUES
+        ('BR01','Old','N','HN',0), ('BR01','New','N','HN',1)
+        AS t(branch_code, branch_name, region, city, is_current)""")
+    events = spark.sql("SELECT 'BR01' AS branch_code")
+    result = enr.enrich_batch(spark, events, [dict(join, dim_table="branch_history")], 1)
+    assert [row.br_branch_name for row in result.collect()] == ["New"]

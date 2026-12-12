@@ -183,21 +183,21 @@ class TestSpec:
             for key in ("entity", "kind", "source_query", "batch_table"):
                 assert key in spec, f"{spec} thiếu khoá {key}"
 
-    def test_count_specs_have_bronze_table(self):
+    def test_count_specs_have_current_table(self):
         for spec in COUNT_RECONCILIATIONS:
             assert spec["kind"] == "count"
-            assert "bronze_table" in spec, spec
+            assert spec["current_table"] == f"lakehouse.silver.dim_{spec['entity']}_current"
 
     def test_control_total_specs_have_balance_col(self):
         for spec in CONTROL_TOTAL_RECONCILIATIONS:
             assert spec["kind"] == "control_total"
             assert "batch_balance_col" in spec, spec
             # control total neo vào nguồn ↔ batch; Bronze CDC là event log append-only.
-            assert "bronze_table" not in spec, spec
+            assert "current_table" not in spec, spec
 
     def test_tables_are_iceberg_formatted(self):
         for spec in RECONCILIATIONS:
-            for key in ("bronze_table", "batch_table"):
+            for key in ("current_table", "batch_table"):
                 if key not in spec:
                     continue
                 parts = spec[key].split(".")
@@ -349,3 +349,13 @@ class TestParseArgs:
     def test_cob_dt_required(self):
         with patch("sys.argv", ["eod_reconciliation.py"]), pytest.raises(SystemExit):
             parse_args()
+
+
+def test_dimension_reconciliation_counts_live_versions():
+    spark = MagicMock()
+    spark.sql.return_value.collect.return_value = [[100]]
+    with patch.object(_imod, "_read_source_count", return_value=100):
+        reconcile_one(spark, COUNT_RECONCILIATIONS[0], "2026-12-10", 0)
+    queries = [call.args[0] for call in spark.sql.call_args_list]
+    assert "silver.dim_customer_current" in queries[0]
+    assert "DATE '2026-12-10' BETWEEN effective_from AND effective_to" in queries[1]

@@ -157,7 +157,7 @@ services:
     ports:
       - "2222:22"
     # user:password:uid:gid:thư-mục. Thư mục là điểm gốc chroot của user.
-    command: "sftp_user:sftp_pass:1001:1001:upload"
+    command: "sftp_user:${SFTP_PASSWORD:-sftp_pass}:1001:1001:upload"
     volumes:
       - ./init_sftp:/etc/sftp/seed:ro
     mem_limit: 128m
@@ -591,8 +591,11 @@ services:
         for src in core-banking card-crm digital-banking; do
           upsert_pg_conn "postgres-$${src}"
         done
+        airflow connections delete sftp_settlement >/dev/null 2>&1 || true
+        airflow connections add sftp_settlement --conn-type sftp --conn-host sftp --conn-port 22 --conn-login sftp_user --conn-password "$${SFTP_PASSWORD:-sftp_pass}" || exit 1
         echo "Airflow initialization complete"
     environment:
+      SFTP_PASSWORD: ${SFTP_PASSWORD:-sftp_pass}
       _AIRFLOW_DB_MIGRATE: "true"
       _AIRFLOW_WWW_USER_CREATE: "false"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${AIRFLOW_DB}

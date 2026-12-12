@@ -233,6 +233,15 @@ class TestPartitionGuard:
     def test_partitioned_by_cob_dt_passes(self):
         _iceberg_mod.assert_partitioned_by_cob_dt(_df_on_table(["cob_dt"]), "t")
 
+    def test_backfill_groups_dates_and_disables_fanout(self):
+        df = _df_on_table(["cob_dt"])
+        writer = df.writeTo.return_value
+        writer.option.return_value = writer
+        _iceberg_mod.overwrite_partitions(df, "t", group_by_date=True)
+        writer.option.assert_any_call("distribution-mode", "hash")
+        writer.option.assert_any_call("fanout-enabled", "false")
+        writer.overwritePartitions.assert_called_once()
+
     def test_dataframe_without_cob_dt_is_not_checked(self):
         df = _df_on_table(None, columns=("id",))
         _iceberg_mod.assert_partitioned_by_cob_dt(df, "t")

@@ -17,12 +17,12 @@ real-time sẽ nói hai con số khác nhau, và không ai biết cho tới khi 
 Module này so ba con số cho một `cob_dt`:
 
     source_count   = số dòng trong Postgres core (nguồn sự thật)
-    bronze_count   = số dòng trong Bronze CDC (đường streaming)
-    batch_count    = số dòng trong Silver fact (đường batch)
+    stream_count   = số dòng trong Silver Current (đường streaming)
+    batch_count    = số phiên bản SCD2 còn hiệu lực (đường batch)
 
-    |bronze_count - source_count| <= tolerance   (streaming bắt kịp nguồn)
+    |stream_count - source_count| <= tolerance   (streaming bắt kịp nguồn)
     |batch_count  - source_count| <= tolerance   (batch bắt kịp nguồn)
-    |bronze_count - batch_count|  <= tolerance   (hai đường khớp nhau)
+    |stream_count - batch_count|  <= tolerance   (hai đường khớp nhau)
 
 Nếu tolerance = 0 (mặc định) thì ba con số phải bằng nhau tuyệt đối.
 
@@ -74,7 +74,7 @@ RECON_LOG_TABLE = "opslakehouse.reconciliation_log"
 
 # Mỗi mục đối soát một cặp (nguồn sự thật ↔ hai đường biểu diễn).
 #   source_query : SQL trên Postgres core, trả về ĐÚNG một số (nguyên hoặc numeric)
-#   bronze_table : bảng Bronze CDC (đường streaming)
+#   current_table : bảng Silver Current sau consolidation
 #   batch_table  : bảng Silver (đường batch)
 #   kind         : "count" (đếm dòng) hoặc "control_total" (đối soát số dư tổng)
 #
@@ -87,17 +87,15 @@ COUNT_RECONCILIATIONS: list[dict[str, str]] = [
         "entity": "customer",
         "kind": "count",
         "source_query": "SELECT COUNT(*) AS n FROM core_banking.customer",
-        "bronze_table": "lakehouse.bronze.core_customer_cdc",
+        "current_table": "lakehouse.silver.dim_customer_current",
         "batch_table": "lakehouse.silver.dim_customer",
-        "batch_is_scd": "true",  # SCD2: đếm theo customer_id distinct, không đếm dòng
     },
     {
         "entity": "account",
         "kind": "count",
         "source_query": "SELECT COUNT(*) AS n FROM core_banking.account",
-        "bronze_table": "lakehouse.bronze.core_account_cdc",
+        "current_table": "lakehouse.silver.dim_account_current",
         "batch_table": "lakehouse.silver.dim_account",
-        "batch_is_scd": "true",
     },
 ]
 
@@ -108,7 +106,7 @@ COUNT_RECONCILIATIONS: list[dict[str, str]] = [
 # dim_account (trạng thái hiện tại). Một đường đếm khớp mà số dư lệch vẫn là
 # silent corruption — cùng số dòng, khác tiền.
 #
-# bronze_table = None vì Bronze CDC là append-only event log, không giữ trạng
+# current_table = None vì Bronze CDC là append-only event log, không giữ trạng
 # thái số dư hiện tại; control total chỉ so source ↔ batch.
 CONTROL_TOTAL_RECONCILIATIONS: list[dict[str, str]] = [
     {
@@ -252,15 +250,13 @@ def _read_source_count(spark, query: str) -> int:
     )
 
 
-def _count_table(spark, table: str, cob_dt: str | None, distinct_key: str | None = None) -> int:
-    """Đếm dòng một bảng Iceberg, tuỳ chọn lọc theo cob_dt hoặc đếm distinct key."""
+def _count_table(spark, table: str, cob_dt: str | None) -> int:
+    """Count live rows in CDC Current or SCD2 versions valid at close of business."""
     if not spark.catalog.tableExists(table):
         raise FileNotFoundError(f"Bảng không tồn tại: {table}")
-
-    selects = f"COUNT(DISTINCT {distinct_key})" if distinct_key else "COUNT(*)"
-    sql = f"SELECT {selects} AS n FROM {table}"
+    sql = f"SELECT COUNT(*) AS n FROM {table}"
     if cob_dt:
-        sql += f" WHERE cob_dt = DATE '{cob_dt}'"
+        sql += f" WHERE DATE '{cob_dt}' BETWEEN effective_from AND effective_to"
     return int(spark.sql(sql).collect()[0][0])
 
 
@@ -291,23 +287,16 @@ def reconcile_one(spark, spec: dict[str, str], cob_dt: str, tolerance: float) ->
         return _reconcile_control_total(spark, spec, cob_dt, tolerance)
 
     source_count = _read_source_count(spark, spec["source_query"])
-    # Bronze CDC là append-only, KHÔNG partition theo cob_dt → đếm toàn bộ.
-    bronze_count = _count_table(spark, spec["bronze_table"], cob_dt=None)
-    # Silver dimension là SCD2 → nhiều dòng mỗi business key, đếm distinct.
-    batch_key = "customer_id" if entity == "customer" else "account_id"
-    batch_count = _count_table(
-        spark,
-        spec["batch_table"],
-        cob_dt=None,
-        distinct_key=batch_key if spec.get("batch_is_scd") == "true" else None,
-    )
+    # Inserts, updates and deletes are events. Only consolidated state is comparable to the source.
+    stream_count = _count_table(spark, spec["current_table"], cob_dt=None)
+    batch_count = _count_table(spark, spec["batch_table"], cob_dt=cob_dt)
 
-    log.info(f"  source={source_count} bronze={bronze_count} batch={batch_count}")
+    log.info(f"  source={source_count} current={stream_count} batch={batch_count}")
 
     checks = [
-        ("streaming_vs_source", bronze_count, source_count),
+        ("streaming_vs_source", stream_count, source_count),
         ("batch_vs_source", batch_count, source_count),
-        ("streaming_vs_batch", bronze_count, batch_count),
+        ("streaming_vs_batch", stream_count, batch_count),
     ]
 
     results: list[dict[str, Any]] = []

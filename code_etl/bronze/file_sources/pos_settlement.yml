@@ -7,6 +7,7 @@ source:
   type: sftp
   remote_dir: /upload
   file_pattern: "pos_settlement_*.csv"
+  file_date_format: "%Y%m%d"
   header: true
   delimiter: ","
   infer_schema: true

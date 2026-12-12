@@ -185,3 +185,30 @@ class TestParseArgs:
     def test_cob_dt_required(self):
         with patch("sys.argv", ["sync_postgres.py"]), pytest.raises(SystemExit):
             parse_args()
+
+
+def test_current_sync_removes_absent_composite_keys_atomically():
+    spark = MagicMock()
+    spark.sql.return_value.count.return_value = 2
+    keys = ["merchant_id", "txn_minute"]
+    with (
+        patch.object(_imod, "ensure_target_table", return_value=[*keys, "cob_dt"]),
+        patch.object(_imod, "_run_sql") as run,
+    ):
+        _imod.upsert_table(spark, "src", "serving.revenue_current", keys, "2026-12-11", {})
+    sql = next(call.args[1] for call in run.call_args_list if "ON CONFLICT" in call.args[1])
+    assert "DELETE FROM serving.revenue_current AS t" in sql
+    assert "NOT EXISTS" in sql
+    assert 's."merchant_id" = t."merchant_id" AND s."txn_minute" = t."txn_minute"' in sql
+
+
+def test_empty_snapshot_does_not_replace_current():
+    spark = MagicMock()
+    spark.sql.return_value.count.return_value = 0
+    with (
+        patch.object(_imod, "ensure_target_table"),
+        patch.object(_imod, "_run_sql") as run,
+        pytest.raises(ValueError, match="empty snapshot"),
+    ):
+        _imod.upsert_table(spark, "src", "serving.test_current", ["id"], "2026-12-11", {})
+    run.assert_not_called()

@@ -121,3 +121,23 @@ class TestExtractCobDt:
             _imod.extract_from_sftp(spark, config, "2025-12-31", log)
         # Có gắn cob_dt từ cột → withColumn được gọi.
         assert df.withColumn.called
+
+    def test_only_requested_file_and_no_wrong_date(self):
+        spark = MagicMock()
+        spark.read.option.return_value = spark.read
+        df = spark.read.csv.return_value
+        df.columns = ["settlement_date"]
+        df.isEmpty.return_value = False
+        df.filter.return_value.take.return_value = [object()]
+        config = {
+            "source": {"file_pattern": "pos_settlement_*.csv", "file_date_format": "%Y%m%d"},
+            "load": {"business_date_column": "settlement_date"},
+        }
+        with (
+            patch.object(_imod, "_download_sftp_files") as download,
+            patch.object(_imod, "F"),
+            pytest.raises(ValueError, match="does not match"),
+        ):
+            _imod.extract_from_sftp(spark, config, "2026-12-10", log)
+        assert download.call_args.args[1]["file_pattern"] == "pos_settlement_20261210.csv"
+        assert config["source"]["file_pattern"] == "pos_settlement_*.csv"

@@ -114,4 +114,12 @@ def write_to_iceberg(df: DataFrame, table_name: str, logger) -> None:
     assert_partitioned_by_cob_dt(df, table_name)
 
     logger.info(f"Writing to {table_name} using overwritePartitions")
-    df.writeTo(table_name).overwritePartitions()
+    overwrite_partitions(df, table_name, group_by_date="cob_dt" in df.columns)
+
+
+def overwrite_partitions(df: DataFrame, table_name: str, *, group_by_date: bool) -> None:
+    """Avoid keeping one Parquet compressor open per date during long backfills."""
+    writer = df.writeTo(table_name)
+    if group_by_date:
+        writer = writer.option("distribution-mode", "hash").option("fanout-enabled", "false")
+    writer.overwritePartitions()

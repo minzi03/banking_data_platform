@@ -47,6 +47,12 @@ docker exec banking-dbt sh -lc "cd /usr/src/dbt && dbt deps && \
   dbt build --target docker --select serving --vars '{\"cob_dt\": \"2026-09-29\"}'"
 ```
 
+Test Customer 360 so sánh số khách hàng duy nhất giữa Serving và Gold cùng
+ngày, đồng thời yêu cầu tối thiểu 1.000 khách hàng. Với dữ liệu thử 100 khách
+hàng, thêm `"customer_360_min_customers": 100` vào JSON của `--vars` hoặc đặt
+`customer_360_min_customers: 100` trong `vars` của `dbt_project.yml` ở bản chạy
+thử. Các kiểm tra phân khúc và KYC vẫn áp dụng.
+
 Qua Airflow: `dbt_serving_publish` (07:00; chờ `GOLD_COMPLETE(cob_dt)`, `dbt build`,
 rồi ghi `SERVING_COMPLETE(cob_dt)`). Chạy tay cho một ngày cụ thể:
 

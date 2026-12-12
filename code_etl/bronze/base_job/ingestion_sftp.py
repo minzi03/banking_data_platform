@@ -26,6 +26,7 @@ import argparse
 import os
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 from pyspark.sql import functions as F
@@ -77,7 +78,11 @@ def _download_sftp_files(logger, sftp_cfg: dict) -> list[str]:
 
 def extract_from_sftp(spark, config: dict, cob_dt: str, logger) -> DataFrame:  # noqa: F821
     """Tải file từ SFTP và đọc thành DataFrame, gắn cột cob_dt."""
-    local_paths = _download_sftp_files(logger, config["source"])
+    source = config["source"].copy()
+    if source.get("file_date_format"):
+        stamp = date.fromisoformat(cob_dt).strftime(source["file_date_format"])
+        source["file_pattern"] = source["file_pattern"].replace("*", stamp)
+    local_paths = _download_sftp_files(logger, source)
     reader = spark.read.option("header", str(config["source"].get("header", True)).lower())
     if config["source"].get("delimiter"):
         reader = reader.option("sep", config["source"]["delimiter"])
@@ -86,10 +91,17 @@ def extract_from_sftp(spark, config: dict, cob_dt: str, logger) -> DataFrame:  #
     else:
         reader = reader.option("inferSchema", "true")
 
+    reader = reader.option("mode", "FAILFAST")
     df = reader.csv(local_paths)
     # cob_dt = ngày nghiệp vụ của file (settlement date), không phải now().
     col = config["load"].get("business_date_column")
+    if source.get("file_date_format") and (col not in df.columns or df.isEmpty()):
+        raise ValueError(f"Missing {col} or empty settlement file for {cob_dt}")
     if col and col in df.columns:
+        if source.get("file_date_format"):
+            wrong_date = ~F.to_date(F.col(col)).eqNullSafe(F.lit(cob_dt).cast("date"))
+            if df.filter(wrong_date).take(1):
+                raise ValueError(f"{col} does not match {cob_dt}")
         return df.withColumn("cob_dt", F.to_date(F.col(col)))
     return df.withColumn("cob_dt", F.lit(cob_dt).cast("date"))
 

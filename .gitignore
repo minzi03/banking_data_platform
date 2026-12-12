@@ -50,6 +50,7 @@ data/raw/
 data/processed/
 data/generator/output/
 *.csv
+!docker/init_sftp/pos_settlement_sample.csv
 *.parquet
 *.avro
 

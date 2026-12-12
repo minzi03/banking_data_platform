@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent / "shared"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from common_utils import get_target_table, load_source_df, parse_arguments
-from spark.iceberg_utils import create_iceberg_table_if_not_exists, table_exists
+from spark.iceberg_utils import create_iceberg_table_if_not_exists, overwrite_partitions, table_exists
 from spark.spark_session import get_spark_session
 from utils.logger import get_logger
 from utils.yaml_loader import load_config
@@ -54,7 +54,7 @@ def run_fact_txn(spark, config: dict, cob_dt: str, logger, backfill_from: str | 
         create_iceberg_table_if_not_exists(fact_df, target, logger)
 
     logger.info(f"Đang ghi vào {target} bằng overwritePartitions (an toàn theo partition)")
-    fact_df.writeTo(target).overwritePartitions()
+    overwrite_partitions(fact_df, target, group_by_date=bool(backfill_from))
     logger.info("Ghi Fact table hoàn tất")
 
 

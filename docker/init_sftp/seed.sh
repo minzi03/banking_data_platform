@@ -19,6 +19,13 @@ mkdir -p "$DEST"
 # Ngày nghiệp vụ lấy từ tham số (mặc định 2025-12-31 → 20251231).
 COB_COMPACT="${1:-20251231}"
 
-cp "$SRC/pos_settlement_sample.csv" "$DEST/pos_settlement_${COB_COMPACT}.csv"
+case "$COB_COMPACT" in
+  [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+  *) echo "Expected YYYYMMDD" >&2; exit 1 ;;
+esac
+ISO_DATE=$(echo "$COB_COMPACT" | awk '{print substr($0,1,4) "-" substr($0,5,2) "-" substr($0,7,2)}')
+COB_DATE=$(date -d "$ISO_DATE" +%F)
+[ "$(echo "$COB_DATE" | tr -d -)" = "$COB_COMPACT" ] || exit 1
+awk -F, -v OFS=, -v day="$COB_DATE" 'NR > 1 { $3 = day } 1' "$SRC/pos_settlement_sample.csv" > "$DEST/pos_settlement_${COB_COMPACT}.csv"
 echo "Đã đặt file settlement vào $DEST/pos_settlement_${COB_COMPACT}.csv"
 ls -l "$DEST"

@@ -8,7 +8,9 @@ thêm backend PostgreSQL cho point-lookup độ trễ thấp (app/dashboard real
 
 Job này đọc từng bảng Iceberg serving, tạo bảng PostgreSQL tương ứng (lần chạy
 đầu), rồi **upsert idempotent** bằng staging + `INSERT ... ON CONFLICT DO UPDATE`.
-Chạy lại cùng `cob_dt` không tạo dòng trùng.
+Chạy lại cùng `cob_dt` không tạo dòng trùng. Với bảng *_current, loại khoá
+vắng mặt trong snapshot mới trong cùng câu SQL với upsert. Nếu nguồn rỗng,
+giữ nguyên snapshot trước và báo lỗi để tránh công bố dữ liệu cũ.
 
 Vì sao upsert theo khoá (không phải TRUNCATE + INSERT):
   1. An toàn khi job chết giữa đường — không có cửa sổ bảng rỗng.
@@ -153,8 +155,7 @@ def upsert_table(
 
     count = df.count()
     if count == 0:
-        log.warning(f"  {source_table}: 0 dòng cho cob_dt={cob_dt} — bỏ qua.")
-        return 0
+        raise ValueError(f"{source_table}: empty snapshot for {cob_dt}, refusing to replace {target_table}")
 
     # 1) Ghi vào staging (bảng tạm cùng schema, không ràng buộc) rồi upsert.
     staging = f"{target_table}__staging"
@@ -176,6 +177,15 @@ def upsert_table(
         conflict = "DO NOTHING"
     key_def = ", ".join(f'"{k}"' for k in keys)
     upsert = f"INSERT INTO {target_table} ({cols}) SELECT {cols} FROM {staging} ON CONFLICT ({key_def}) {conflict}"
+    if target_table.endswith("_current"):
+        # Only remove keys absent from the complete snapshot. Both writes are
+        # atomic, so a constraint error also rolls back removal of stale keys.
+        match = " AND ".join(f's."{k}" = t."{k}"' for k in keys)
+        upsert = (
+            f"WITH stale AS (DELETE FROM {target_table} AS t "
+            f"WHERE EXISTS (SELECT 1 FROM {staging}) "
+            f"AND NOT EXISTS (SELECT 1 FROM {staging} AS s WHERE {match})) " + upsert
+        )
     _run_sql(spark, upsert, props)
     _run_sql(spark, f"DROP TABLE IF EXISTS {staging}", props)
 

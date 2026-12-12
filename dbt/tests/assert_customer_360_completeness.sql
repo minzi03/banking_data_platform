@@ -2,14 +2,24 @@
 -- Singular Test: Customer 360 Completeness
 -- =============================================================================
 -- Validates that the Customer 360 serving table has:
---   1. At least 1000 customers (basic sanity check)
+--   1. Same customer count as Gold and at least the configured minimum (default 1000)
 --   2. All three segments present (RETAIL, PRIORITY, VIP)
---   3. All KYC statuses present (VERIFIED, PENDING, REJECTED)
+--   3. At least one VERIFIED customer
 -- =============================================================================
 
 {% set cob_dt = var('cob_dt', '1900-01-01') %}
 
-WITH customer_counts AS (
+{% set min_customers = var('customer_360_min_customers', 1000) | int %}
+{% if min_customers < 1 %}
+    {{ exceptions.raise_compiler_error('customer_360_min_customers must be positive') }}
+{% endif %}
+
+WITH gold_counts AS (
+    SELECT COUNT(DISTINCT customer_id) AS gold_customers
+    FROM {{ source('gold', 'mart_customer_360') }}
+    WHERE cob_dt = date '{{ cob_dt }}'
+),
+customer_counts AS (
     SELECT
         COUNT(DISTINCT customer_id) AS total_customers,
         COUNT(DISTINCT CASE WHEN customer_segment = 'RETAIL' THEN customer_id END) AS retail_count,
@@ -24,18 +34,22 @@ WITH customer_counts AS (
 
 SELECT
     CASE
-        WHEN total_customers < 1000 THEN 'FAIL: Less than 1000 customers (' || CAST(total_customers AS varchar) || ')'
+        WHEN total_customers <> gold_customers THEN 'FAIL: Customer count differs from Gold'
+        WHEN total_customers < {{ min_customers }} THEN 'FAIL: Less than {{ min_customers }} customers (' || CAST(total_customers AS varchar) || ')'
         WHEN retail_count = 0 THEN 'FAIL: No RETAIL customers found'
         WHEN priority_count = 0 THEN 'FAIL: No PRIORITY customers found'
         WHEN vip_count = 0 THEN 'FAIL: No VIP customers found'
         WHEN verified_count = 0 THEN 'FAIL: No VERIFIED KYC customers found'
     END AS failure_reason,
+    gold_customers,
     total_customers,
     retail_count,
     priority_count,
     vip_count
 FROM customer_counts
-WHERE total_customers < 1000
+CROSS JOIN gold_counts
+WHERE total_customers <> gold_customers
+   OR total_customers < {{ min_customers }}
    OR retail_count = 0
    OR priority_count = 0
    OR vip_count = 0

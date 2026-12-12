@@ -51,7 +51,8 @@ enrichment:
   target_table: lakehouse.silver.stream_enriched_account
   joins:
     - dim_table: lakehouse.silver.dim_branch
-      on:
+      current_only: true
+      "on":
         - [branch_code, branch_code]
       columns: [branch_name, region, city]
       prefix: br_
