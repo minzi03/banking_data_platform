@@ -32,7 +32,7 @@ SNAPSHOT — mỗi bảng chỉ giữ lát cắt của cob_dt hiện tại (đ�
 không tích luỹ lịch sử. Vì vậy partition theo ngày nằm ĐÚNG ở bảng Iceberg
 nguồn (`lakehouse.serving.*`, khai PARTITIONED BY (cob_dt)); bảng PostgreSQL
 không cần khai partition vì nó chỉ có một ngày. Bù lại, mỗi bảng Postgres được
-tạo INDEX trên khoá nghiệp vụ để app point-lookup nhanh (xem ensure_target_table).
+dùng index của PRIMARY KEY cho truy vấn theo khoá nghiệp vụ (xem ensure_target_table).
 Nếu về sau muốn tích luỹ lịch sử trong Postgres thì mới cần PARTITION BY RANGE
 (cob_dt) — khi đó viết ADR mới, không sửa ADR-0019 đã Accepted.
 """
@@ -134,15 +134,8 @@ def ensure_target_table(
     ddl = f"CREATE TABLE IF NOT EXISTS {target_table} ({col_defs}, CONSTRAINT pk_{table_name} PRIMARY KEY ({key_def}))"
     _run_sql(spark, ddl, props)
 
-    # Index cho truy vấn của ứng dụng (khoá nghiệp vụ app hay tra). Primary key đã
-    # có index ngầm, nhưng khoá upsert ở đây thường là 1 phần của truy vấn app
-    # (vd app lọc merchant_id trên bảng merchant_ranking có PK gồm cả year/month).
-    # Đặt tên index theo cột để idempotent, tránh tạo trùng mỗi lần chạy.
-    idx_cols = "_".join(keys)
-    idx_name = f"idx_{table_name}_{idx_cols}".lower()[:63]
-    idx_cols_def = ", ".join(f'"{k}"' for k in keys)
-    _run_sql(spark, f"CREATE INDEX IF NOT EXISTS {idx_name} ON {target_table} ({idx_cols_def})", props)
-
+    # PostgreSQL already indexes the primary key in this order, including
+    # its leftmost prefix (e.g. merchant_id for monthly merchant rankings).
     return col_names
 
 
@@ -165,18 +158,26 @@ def upsert_table(
         f"CREATE TABLE {staging} AS SELECT * FROM {target_table} WITH NO DATA",
         props,
     )
-    df.write.jdbc(JDBC_URL, staging, mode="append", properties=props)
+    # PostgreSQL can combine compatible batched INSERTs into multi-row statements.
+    # Only the staging load uses these options, never the target upsert.
+    write_props = {**props, "reWriteBatchedInserts": "true", "batchsize": "4096"}
+    df.write.jdbc(JDBC_URL, staging, mode="append", properties=write_props)
 
     # 2) INSERT ... ON CONFLICT DO UPDATE  → idempotent.
     cols = ", ".join(f'"{c}"' for c in col_names)
     update_cols = [c for c in col_names if c not in keys]
     if update_cols:
         set_clause = ", ".join(f'"{c}" = EXCLUDED."{c}"' for c in update_cols)
-        conflict = f"DO UPDATE SET {set_clause}"
+        # Avoid rewriting millions of identical rows on a replay. IS DISTINCT
+        # FROM is null-safe, including transitions from/to NULL.
+        changed = " OR ".join(f'dst."{c}" IS DISTINCT FROM EXCLUDED."{c}"' for c in update_cols)
+        conflict = f"DO UPDATE SET {set_clause} WHERE {changed}"
     else:
         conflict = "DO NOTHING"
     key_def = ", ".join(f'"{k}"' for k in keys)
-    upsert = f"INSERT INTO {target_table} ({cols}) SELECT {cols} FROM {staging} ON CONFLICT ({key_def}) {conflict}"
+    upsert = (
+        f"INSERT INTO {target_table} AS dst ({cols}) SELECT {cols} FROM {staging} ON CONFLICT ({key_def}) {conflict}"
+    )
     if target_table.endswith("_current"):
         # Only remove keys absent from the complete snapshot. Both writes are
         # atomic, so a constraint error also rolls back removal of stale keys.

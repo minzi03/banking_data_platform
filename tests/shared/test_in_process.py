@@ -88,6 +88,41 @@ def test_each_job_runs_on_a_child_session_and_cache_is_cleared():
     spark.catalog.clearCache.assert_called_once()
 
 
+@pytest.mark.parametrize("fail", [True, False])
+def test_rest_catalog_lifetime_is_limited_to_child(fail):
+    spark, logger = MagicMock(), MagicMock()
+    child = spark.newSession.return_value
+    child.conf.get.return_value = "rest"
+    manager = child._jsparkSession.sessionState.return_value.catalogManager.return_value
+    catalog = manager.catalog.return_value.icebergCatalog.return_value
+    catalog.getClass.return_value.getName.return_value = "org.apache.iceberg.rest.RESTCatalog"
+    runner = MagicMock(side_effect=RuntimeError("boom") if fail else None)
+    ok = in_process.run_job_in_process(
+        spark, _job_module("run_x", runner), "run_x", "cfg.yml", "d", logger, check_session=lambda s: None
+    )
+    assert ok is not fail
+    child.conf.set.assert_any_call("spark.sql.defaultCatalog", "spark_catalog")
+    child.conf.set.assert_any_call("spark.sql.catalog.lakehouse.cache-enabled", "false")
+    manager.catalog.assert_called_once_with("lakehouse")
+    catalog.close.assert_called_once_with()
+    spark.stop.assert_not_called()
+    child.stop.assert_not_called()
+
+
+def test_catalog_cleanup_does_not_mask_job_failure():
+    spark, logger = MagicMock(), MagicMock()
+    child = spark.newSession.return_value
+    child.conf.get.return_value = "rest"
+    manager = child._jsparkSession.sessionState.return_value.catalogManager.return_value
+    manager.catalog.side_effect = RuntimeError("catalog unavailable")
+    module = _job_module("run_x", MagicMock(side_effect=RuntimeError("job failed")))
+    assert not in_process.run_job_in_process(
+        spark, module, "run_x", "cfg.yml", "d", logger, check_session=lambda s: None
+    )
+    logger.exception.assert_called_once()
+    logger.warning.assert_called_once()
+
+
 def test_a_failing_job_returns_false_and_still_clears_the_cache():
     spark, logger = MagicMock(), MagicMock()
     module = _job_module("run_x", MagicMock(side_effect=RuntimeError("boom")))

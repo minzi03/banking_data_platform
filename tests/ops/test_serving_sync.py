@@ -148,13 +148,9 @@ class TestEnsureTargetTable:
         assert "CREATE TABLE IF NOT EXISTS serving.x" in ddl
         assert 'PRIMARY KEY ("customer_id")' in ddl
         assert '"aum_total" NUMERIC(18,2)' in ddl
-        # Index cho truy vấn app (new2 §4.3) — idempotent.
-        idx = next(c for c in calls if "CREATE INDEX" in c)
-        assert "IF NOT EXISTS" in idx
-        assert "ON serving.x" in idx
-        assert '("customer_id")' in idx
+        assert not any("CREATE INDEX" in c for c in calls)
 
-    def test_composite_key_index_name_bounded_length(self):
+    def test_composite_primary_key_keeps_lookup_prefix_without_duplicate_index(self):
         cols = [
             ("merchant_id", _fake_type("LongType")),
             ("txn_year", _fake_type("IntegerType")),
@@ -169,10 +165,9 @@ class TestEnsureTargetTable:
                 ["merchant_id", "txn_year", "txn_month"],
                 {},
             )
-        idx = next(c[0][1] for c in mock_sql.call_args_list if "CREATE INDEX" in c[0][1])
-        # Tên index phải <= 63 ký tự (giới hạn định danh PostgreSQL).
-        name = idx.split("IF NOT EXISTS ")[1].split(" ")[0]
-        assert len(name) <= 63, name
+        mock_sql.assert_called_once()
+        ddl = mock_sql.call_args.args[1]
+        assert 'PRIMARY KEY ("merchant_id", "txn_year", "txn_month")' in ddl
 
 
 class TestParseArgs:
@@ -199,6 +194,11 @@ def test_current_sync_removes_absent_composite_keys_atomically():
     sql = next(call.args[1] for call in run.call_args_list if "ON CONFLICT" in call.args[1])
     assert "DELETE FROM serving.revenue_current AS t" in sql
     assert "NOT EXISTS" in sql
+    assert "AS dst" in sql
+    assert 'WHERE dst."cob_dt" IS DISTINCT FROM EXCLUDED."cob_dt"' in sql
+    write = spark.sql.return_value.write.jdbc
+    assert write.call_args.args[1] == "serving.revenue_current__staging"
+    assert write.call_args.kwargs["properties"]["reWriteBatchedInserts"] == "true"
     assert 's."merchant_id" = t."merchant_id" AND s."txn_minute" = t."txn_minute"' in sql
 
 

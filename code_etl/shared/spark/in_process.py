@@ -55,14 +55,35 @@ def run_job_in_process(
     if check_session is None:
         from spark.spark_session import assert_utc_session as check_session
     session = spark.newSession()
+    manager = None
     try:
         check_session(session)
         config = module.load_config(config_path)
         module.validate_config(config)
+        if session.conf.get("spark.sql.catalog.lakehouse.type", "") == "rest":
+            # Each child has a separate catalog manager. Iceberg 1.6's
+            # CachingCatalog hides RESTCatalog.close(), so disable the wrapper
+            # only for this short-lived child before resolving its catalog.
+            # Queries use qualified lakehouse names. Keep optimizer-created
+            # sessions from opening extra REST clients for current_namespace().
+            session.conf.set("spark.sql.defaultCatalog", "spark_catalog")
+            session.conf.set("spark.sql.catalog.lakehouse.cache-enabled", "false")
+            manager = session._jsparkSession.sessionState().catalogManager()
         getattr(module, runner_name)(session, config, cob_dt, logger, **(runner_kwargs or {}))
         return True
     except Exception:  # noqa: BLE001 — bootstrap quyết định dừng hay chạy tiếp, như exit code của subprocess
         logger.exception(f"  ✗ {config_path} FAILED (in-process)")
         return False
     finally:
-        spark.catalog.clearCache()
+        try:
+            spark.catalog.clearCache()
+        finally:
+            if manager is not None:
+                # Resolve only after Spark SQL has loaded the plugin using
+                # the child's SQLConf, not the parent thread's defaults.
+                try:
+                    catalog = manager.catalog("lakehouse").icebergCatalog()
+                    if catalog.getClass().getName() == "org.apache.iceberg.rest.RESTCatalog":
+                        catalog.close()
+                except Exception:  # noqa: BLE001 — preserve the job outcome on cleanup failure
+                    logger.warning("Failed to release child Iceberg catalog for %s", config_path, exc_info=True)
