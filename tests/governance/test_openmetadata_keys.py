@@ -40,6 +40,10 @@ def test_bootstrap_cli_creates_only_in_gitignored_secret_path(tmp_path, monkeypa
     assert "private material not displayed" in output
     assert secret_dir.joinpath("private_key.der").exists()
     assert bootstrap.check_keypair() == []
+    assert bootstrap.main(["--check"]) == 0
+    bootstrap.PUBLIC_KEY.unlink()
+    assert bootstrap.main(["--check"]) == 1
+    assert "public key is missing" in capsys.readouterr().err
 
 
 def test_compose_mounts_secret_pair_for_both_openmetadata_services():

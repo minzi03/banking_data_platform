@@ -52,8 +52,10 @@ Không khai `dedup` → giữ nguyên hành vi cũ (không watermark, không ded
 
 from __future__ import annotations
 
-from pyspark.sql import DataFrame
-from pyspark.sql import functions as F
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame
 
 # Debezium `ExtractNewRecordState` đặt timestamp sự kiện ở `__ts_ms`
 # (milisecond, UTC). Tên cột này do `cdc_dlq.validate_and_split` sinh ra.
@@ -91,6 +93,9 @@ def apply_watermark_and_dedup(
     keys = dedup_cfg.get("keys") or ([target_primary_key] if target_primary_key else [])
     if not keys:
         raise ValueError("dedup.keys rỗng và target.primary_key cũng không khai — không có khoá nào để chống trùng.")
+
+    # Config validation also runs in environments without a Spark runtime.
+    from pyspark.sql import functions as F
 
     # Tombstone (value NULL) theo sau mỗi delete để log compaction — không phải
     # event nghiệp vụ. Debezium đã gửi delete thật ở bản ghi `__op=d` trước đó.

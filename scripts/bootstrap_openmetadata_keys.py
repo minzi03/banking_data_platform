@@ -43,7 +43,9 @@ def _derived_public_key(private_key: Path) -> bytes:
         return output.read_bytes()
 
 
-def check_keypair(private_key: Path = PRIVATE_KEY, public_key: Path = PUBLIC_KEY) -> list[str]:
+def check_keypair(private_key: Path | None = None, public_key: Path | None = None) -> list[str]:
+    private_key = PRIVATE_KEY if private_key is None else private_key
+    public_key = PUBLIC_KEY if public_key is None else public_key
     problems = []
     if not private_key.is_file():
         problems.append("OpenMetadata private key is missing")
@@ -65,7 +67,9 @@ def _set_private_permissions(path: Path) -> None:
         path.chmod(0o600)
 
 
-def generate_keypair(private_key: Path = PRIVATE_KEY, public_key: Path = PUBLIC_KEY) -> None:
+def generate_keypair(private_key: Path | None = None, public_key: Path | None = None) -> None:
+    private_key = PRIVATE_KEY if private_key is None else private_key
+    public_key = PUBLIC_KEY if public_key is None else public_key
     private_key.parent.mkdir(parents=True, exist_ok=True)
     public_key.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=private_key.parent) as temp_dir:
