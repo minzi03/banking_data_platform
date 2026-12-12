@@ -8,6 +8,14 @@ kafka:
   checkpoint_location: s3a://lakehouse/checkpoints/cdc/core_transaction_v1
   trigger_interval: 30 seconds
   max_offsets_per_trigger: 100000
+  min_partitions: 4
+
+# Match retries by full event so updates of the same transaction survive.
+dedup:
+  fingerprint_payload: true
+  watermark_delay: "10 minutes"
+  keys:
+    - txn_id
 
 target:
   catalog: lakehouse

@@ -55,14 +55,18 @@ class TestDedupConfigContract:
         cfg = yaml.safe_load((CDC_CONFIG_DIR / f"{config}.yml").read_text(encoding="utf-8"))
         assert cfg["dedup"]["fingerprint_payload"] is True
 
-    def test_transaction_topics_enable_dedup(self):
+    @pytest.mark.parametrize(
+        "topic,key",
+        [("online_transaction", "transaction_id"), ("card_transaction", "txn_id"), ("core_transaction", "txn_id")],
+    )
+    def test_transaction_topics_enable_dedup(self, topic, key):
         """
         Topic giao dịch PHẢI bật dedup: Debezium at-least-once + Bronze append-only
         = dòng trùng sai vĩnh viễn nếu thiếu.
         """
-        cfg = _cdc_configs()["cdc_online_transaction.yml"]
-        assert cfg.get("dedup"), "online_transaction thiếu khối dedup"
-        assert cfg["dedup"].get("keys") == ["transaction_id"]
+        cfg = _cdc_configs()[f"cdc_{topic}.yml"]
+        assert cfg["dedup"]["fingerprint_payload"] is True
+        assert cfg["dedup"].get("keys") == [key]
         assert cfg["dedup"].get("watermark_delay")
 
     def test_online_transaction_declares_merchant_columns(self):

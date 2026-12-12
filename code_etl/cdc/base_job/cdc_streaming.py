@@ -52,6 +52,9 @@ def process_cdc_batch(batch_df, batch_id: int, target_table: str, config: dict, 
     """
     # Multiple actions (validation, counts, Bronze, DLQ and enrichment) must
     # consume a stateful stream only once per micro-batch.
+    from cdc_dlq import parse_events
+
+    batch_df = parse_events(batch_df, config, batch_id)
     batch_df.persist()
     try:
         _write_batch(batch_df, batch_id, target_table, config, spark)
@@ -60,22 +63,15 @@ def process_cdc_batch(batch_df, batch_id: int, target_table: str, config: dict, 
 
 
 def _write_batch(batch_df, batch_id: int, target_table: str, config: dict, spark: SparkSession):
-    if batch_df.isEmpty():
-        return
-
     # Import DLQ module
     from cdc_dlq import (
-        ensure_dlq_table,
-        validate_and_split,
+        split_events,
         write_invalid_to_dlq,
         write_valid_to_bronze,
     )
 
-    # Ensure DLQ table exists
-    ensure_dlq_table(spark)
-
     # Validate and split into valid / invalid
-    valid_df, dlq_df = validate_and_split(batch_df, config, batch_id)
+    valid_df, dlq_df = split_events(batch_df, config, batch_id)
 
     # Write valid events to Bronze
     valid_count = write_valid_to_bronze(valid_df, target_table, batch_id)
@@ -110,25 +106,14 @@ def load_config(config_path: str) -> dict:
         return yaml.safe_load(f)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="CDC Streaming Job")
-    parser.add_argument("--config", required=True, help="Path to YAML config file")
-    parser.add_argument("--kafka_bootstrap", default="kafka:9092", help="Kafka bootstrap servers")
-    parser.add_argument("--starting_offsets", default=None, help="Kafka starting offsets (e.g., earliest)")
-    args = parser.parse_args()
+def start_query(spark, config, kafka_bootstrap, offsets):
+    from cdc_dlq import ensure_kafka_coordinate_columns
 
-    # Load configuration
-    config = load_config(args.config)
-
-    # Create Spark session
-    spark = create_spark_session()
-
-    # Configuration
     kafka_topic = config["kafka"]["topic"]
     target_table = f"{config['target']['catalog']}.{config['target']['schema']}.{config['target']['table']}"
     checkpoint_location = config["kafka"]["checkpoint_location"]
     trigger_interval = config["kafka"].get("trigger_interval", "30 seconds")
-    starting_offsets = args.starting_offsets or config["kafka"].get("starting_offsets", "latest")
+    starting_offsets = offsets or config["kafka"].get("starting_offsets", "latest")
 
     print("Starting CDC Streaming Job")
     print(f"  Kafka Topic: {kafka_topic}")
@@ -138,8 +123,6 @@ def main():
     print(f"  Starting Offsets: {starting_offsets}")
 
     # Bảng Bronze CDC tạo trước 2026-09-30 chưa có cột toạ độ Kafka (ADR-0010).
-    from cdc_dlq import ensure_kafka_coordinate_columns
-
     added = ensure_kafka_coordinate_columns(spark, target_table)
     if added:
         print(f"  Added Kafka coordinate columns to {target_table}: {added}")
@@ -147,10 +130,11 @@ def main():
     # Read from Kafka
     stream_df = (
         spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", args.kafka_bootstrap)
+        .option("kafka.bootstrap.servers", kafka_bootstrap)
         .option("subscribe", kafka_topic)
         .option("startingOffsets", starting_offsets)
-        .option("failOnDataLoss", "false")
+        .option("failOnDataLoss", "true")
+        .option("minPartitions", config["kafka"].get("min_partitions", 1))
         .option("maxOffsetsPerTrigger", config["kafka"].get("max_offsets_per_trigger", 100000))
         .load()
     )
@@ -182,7 +166,37 @@ def main():
     )
 
     print(f"Streaming query started: {query.id}")
-    query.awaitTermination()
+    return query
+
+
+def main():
+    from cdc_dlq import ensure_dlq_table
+
+    parser = argparse.ArgumentParser(description="CDC Streaming Job")
+    parser.add_argument("--config", action="append", required=True, help="Repeat for concurrent queries")
+    parser.add_argument("--kafka_bootstrap", default="kafka:9092")
+    parser.add_argument("--starting_offsets", default=None)
+    parser.add_argument("--trigger", help="Override the configured processing interval, e.g. '5 seconds'")
+    args = parser.parse_args()
+    configs = [load_config(path) for path in args.config]
+    if args.trigger:
+        for cfg in configs:
+            cfg["kafka"]["trigger_interval"] = args.trigger
+    checkpoints = [cfg["kafka"]["checkpoint_location"] for cfg in configs]
+    if len(checkpoints) != len(set(checkpoints)):
+        parser.error("Each stream requires its own checkpoint location")
+    spark = create_spark_session()
+    queries = []
+    try:
+        ensure_dlq_table(spark)
+        for config in configs:
+            queries.append(start_query(spark, config, args.kafka_bootstrap, args.starting_offsets))
+        spark.streams.awaitAnyTermination()
+    finally:
+        for query in queries:
+            if query.isActive:
+                query.stop()
+        spark.stop()
 
 
 if __name__ == "__main__":

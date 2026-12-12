@@ -8,6 +8,7 @@ kafka:
   checkpoint_location: s3a://lakehouse/checkpoints/cdc/online_transaction_v1
   trigger_interval: 30 seconds
   max_offsets_per_trigger: 100000
+  min_partitions: 4
 
 # Event time + chống trùng (khoá new2 §4.3).
 # Debezium bảo đảm at-least-once: một giao dịch phát lại (rebalance, restart từ

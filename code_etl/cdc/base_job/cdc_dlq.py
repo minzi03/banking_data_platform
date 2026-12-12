@@ -55,35 +55,26 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
 
     Returns (valid_df, invalid_df) tuple.
     """
-    if batch_df.isEmpty():
-        return batch_df, batch_df  # both empty
+    return split_events(parse_events(batch_df, config, batch_id), config, batch_id)
 
+
+def parse_events(batch_df: DataFrame, config: dict, batch_id: int) -> DataFrame:
+    """Decode once before the streaming job caches the typed rows."""
     # Kafka tombstone (value NULL) theo sau mỗi delete — không phải event lỗi.
     batch_df = batch_df.filter(F.col("value").isNotNull())
 
-    # ── Extract CDC metadata (same as cdc_streaming.py) ──────────────
-    extracted_df = batch_df.select(
+    data_columns = config["target"].get("columns", [])
+    fields = ["__op", "__ts_ms", "__deleted", *(c["name"] for c in data_columns)]
+    schema = "STRUCT<payload: STRUCT<" + ", ".join(f"`{name}`: STRING" for name in fields) + ">>"
+    parsed_df = batch_df.select(
         F.col("key").cast("string").alias("_cdc_key"),
-        F.get_json_object(F.col("value").cast("string"), "$.payload").alias("payload_json"),
+        F.from_json(F.col("value").cast("string"), schema)["payload"].alias("payload"),
         F.col("topic").alias("_kafka_topic"),
         F.col("partition").alias("_kafka_partition"),
         F.col("offset").alias("_kafka_offset"),
         F.col("timestamp").alias("_kafka_timestamp"),
+        F.col("value").alias("_envelope"),
     )
-
-    # ── Parse JSON payload ───────────────────────────────────────────
-    parsed_df = extracted_df.select(
-        F.col("_cdc_key"),
-        F.from_json(F.col("payload_json"), "MAP<STRING, STRING>").alias("payload"),
-        F.col("_kafka_topic"),
-        F.col("_kafka_partition"),
-        F.col("_kafka_offset"),
-        F.col("_kafka_timestamp"),
-        F.col("payload_json"),  # Keep for DLQ raw_payload
-    )
-
-    # ── Build data columns from config ───────────────────────────────
-    data_columns = config["target"].get("columns", [])
 
     select_expressions = [
         F.col("_cdc_key"),
@@ -97,7 +88,8 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
         F.lit(batch_id).alias("__spark_batch_id"),
         F.current_timestamp().alias("__ingestion_time"),
         # Keep raw payload for DLQ
-        F.col("payload_json").alias("_raw_payload"),
+        F.col("_envelope"),
+        F.col("payload").isNull().alias("_missing_payload"),
     ]
 
     for col_def in data_columns:
@@ -115,7 +107,10 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
         else:
             select_expressions.append(F.col(f"payload.{col_name}").alias(col_name))
 
-    enriched_df = parsed_df.select(*select_expressions)
+    return parsed_df.select(*select_expressions)
+
+
+def split_events(enriched_df: DataFrame, config: dict, batch_id: int):
 
     # ── Validation: classify each row ────────────────────────────────
     valid_ops = ["c", "u", "d", "r"]
@@ -137,7 +132,7 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
             )
             .when(
                 # Check 3: raw payload must be non-null (JSON parseable)
-                F.col("_raw_payload").isNull(),
+                F.col("_missing_payload"),
                 F.lit(False),
             )
             .when(
@@ -149,7 +144,7 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
         )
         .withColumn(
             "_error_type",
-            F.when(F.col("_raw_payload").isNull(), "PARSE_ERROR")
+            F.when(F.col("_missing_payload"), "PARSE_ERROR")
             .when(F.col("_raw_op").isNull() | ~F.col("_raw_op").isin(valid_ops), "INVALID_OPERATION")
             .when(F.col("_raw_ts_ms").isNull() | F.col("_raw_ts_ms").cast("long").isNull(), "INVALID_TIMESTAMP")
             .when(missing_pk, "MISSING_PRIMARY_KEY")
@@ -157,7 +152,7 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
         )
         .withColumn(
             "_error_message",
-            F.when(F.col("_raw_payload").isNull(), F.concat(F.lit("JSON parse failed: "), F.col("_cdc_key")))
+            F.when(F.col("_missing_payload"), F.concat(F.lit("JSON parse failed: "), F.col("_cdc_key")))
             .when(F.col("_raw_op").isNull(), F.concat(F.lit("__op is null: "), F.col("_cdc_key")))
             .when(
                 ~F.col("_raw_op").isin(valid_ops),
@@ -204,7 +199,8 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
             "_raw_deleted",
             "_kafka_topic",
             "_kafka_timestamp",
-            "_raw_payload",
+            "_envelope",
+            "_missing_payload",
             "_is_valid",
             "_error_type",
             "_error_message",
@@ -218,7 +214,7 @@ def validate_and_split(batch_df: DataFrame, config: dict, batch_id: int):
     dlq_df = invalid_df.select(
         F.col("_kafka_topic").alias("source_topic"),
         F.lit(entity).alias("entity"),
-        F.col("_raw_payload").alias("raw_payload"),
+        F.get_json_object(F.col("_envelope").cast("string"), "$.payload").alias("raw_payload"),
         F.col("_error_type").alias("error_type"),
         F.col("_error_message").alias("error_message"),
         F.col("_raw_ts_ms").cast("long").alias("event_timestamp"),

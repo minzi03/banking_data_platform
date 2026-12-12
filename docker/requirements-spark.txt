@@ -13,6 +13,8 @@ paramiko>=3.4
 # QR payment producer (khoá new2 §3.1) — scripts/qr_payment_producer.py bơm sự
 # kiện thanh toán QR thẳng vào Kafka. Thuần Python nên không cần build trong image.
 kafka-python>=2.0
+# Read completed Spark checkpoint metadata for scripts/measure_cdc_lag.py.
+boto3>=1.34,<2
 
 # Governed event validation uses the checked-in JSON Schema contract.
 jsonschema>=4.23,<5
