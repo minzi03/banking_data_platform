@@ -1,49 +1,23 @@
-"""
-Serving Sync — Iceberg serving → PostgreSQL real-time serving
-============================================================
+"""Synchronize Iceberg current snapshots into PostgreSQL 15+ via COPY.
 
-Context: ADR-0019. Tầng serving hiện ghi vào Iceberg (`lakehouse.serving.*`) và
-được đọc qua Trino — đúng cho analytics lịch sử. Nghiệp vụ Merchant QR/POS cần
-thêm backend PostgreSQL cho point-lookup độ trễ thấp (app/dashboard real-time).
-
-Job này đọc từng bảng Iceberg serving, tạo bảng PostgreSQL tương ứng (lần chạy
-đầu), rồi **upsert idempotent** bằng staging + `INSERT ... ON CONFLICT DO UPDATE`.
-Chạy lại cùng `cob_dt` không tạo dòng trùng. Với bảng *_current, loại khoá
-vắng mặt trong snapshot mới trong cùng câu SQL với upsert. Nếu nguồn rỗng,
-giữ nguyên snapshot trước và báo lỗi để tránh công bố dữ liệu cũ.
-
-Vì sao upsert theo khoá (không phải TRUNCATE + INSERT):
-  1. An toàn khi job chết giữa đường — không có cửa sổ bảng rỗng.
-  2. DAG chạy mỗi cob_dt; hai lượt liên tiếp có thể chồng lấn cùng khoá.
-  3. App đang đọc bảng trong lúc sync — TRUNCATE sẽ tạo khoảng trống đọc được.
-
-Bảng PostgreSQL tạo tự động từ schema Iceberg (metadata-driven, ADR-0006):
-không viết DDL tay cho 14 bảng, tránh drift schema giữa Iceberg và Postgres.
-
-Usage:
-    spark-submit --master spark://spark-master:7077 \
-        code_etl/serving/sync_postgres.py --cob_dt 2025-12-31
-
-    # Chỉ sync một số bảng:
-    spark-submit ... --cob_dt 2025-12-31 --only mart_customer_360_current,rfm_segment_current
-
-Về "partition theo ngày" (yêu cầu new2 §4.3): tầng serving ở đây là CURRENT
-SNAPSHOT — mỗi bảng chỉ giữ lát cắt của cob_dt hiện tại (đọc WHERE cob_dt = …),
-không tích luỹ lịch sử. Vì vậy partition theo ngày nằm ĐÚNG ở bảng Iceberg
-nguồn (`lakehouse.serving.*`, khai PARTITIONED BY (cob_dt)); bảng PostgreSQL
-không cần khai partition vì nó chỉ có một ngày. Bù lại, mỗi bảng Postgres được
-dùng index của PRIMARY KEY cho truy vấn theo khoá nghiệp vụ (xem ensure_target_table).
-Nếu về sau muốn tích luỹ lịch sử trong Postgres thì mới cần PARTITION BY RANGE
-(cob_dt) — khi đó viết ADR mới, không sửa ADR-0019 đã Accepted.
+Use --full to reconcile existing targets after out-of-band changes.
+The default skips committed snapshots and applies key-level changes when
+Iceberg retains both versions. An expired or replaced base triggers a full
+comparison. Each target table and its watermark commit together.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from logging import INFO, basicConfig, getLogger
 from pathlib import Path
+from uuid import uuid4
 
 import yaml
 
@@ -116,82 +90,220 @@ def _run_sql(spark, sql: str, props: dict[str, str]) -> None:
         conn.close()
 
 
-def ensure_target_table(
-    spark, source_table: str, target_table: str, keys: list[str], props: dict[str, str]
-) -> list[str]:
-    """Tạo bảng PostgreSQL từ schema Iceberg nếu chưa có. Trả về danh sách cột."""
-    schema = spark.table(source_table).schema
-    columns = [(f.name, f.dataType) for f in schema.fields]
-    col_names = [c[0] for c in columns]
-
-    missing_keys = [k for k in keys if k not in col_names]
-    if missing_keys:
-        raise ValueError(f"{source_table}: khoá upsert {missing_keys} không có trong bảng.")
-
-    col_defs = ", ".join(f'"{name}" {_pg_type(dtype)}' for name, dtype in columns)
-    key_def = ", ".join(f'"{k}"' for k in keys)
-    table_name = target_table.split(".")[-1]
-    ddl = f"CREATE TABLE IF NOT EXISTS {target_table} ({col_defs}, CONSTRAINT pk_{table_name} PRIMARY KEY ({key_def}))"
-    _run_sql(spark, ddl, props)
-
-    # PostgreSQL already indexes the primary key in this order, including
-    # its leftmost prefix (e.g. merchant_id for monthly merchant rankings).
-    return col_names
+def _definition(schema, keys):
+    columns = [(f.name, _pg_type(f.dataType)) for f in schema.fields]
+    names = [name for name, _ in columns]
+    if not keys or not set(keys).issubset(names):
+        raise ValueError(f"Invalid upsert key {keys} for {names}")
+    if any(not re.fullmatch(r"[A-Za-z_]\w*", c) for c in names) or "__removed" in names:
+        raise ValueError("Invalid or reserved column in serving schema")
+    return names, ", ".join(f'"{name}" {dtype}' for name, dtype in columns)
 
 
-def upsert_table(
-    spark, source_table: str, target_table: str, keys: list[str], cob_dt: str, props: dict[str, str]
-) -> int:
-    """Đọc Iceberg serving → upsert vào PostgreSQL theo khoá. Trả về số dòng nguồn."""
-    df = spark.sql(f"SELECT * FROM {source_table} WHERE cob_dt = DATE '{cob_dt}'")
-    col_names = ensure_target_table(spark, source_table, target_table, keys, props)
-
-    count = df.count()
-    if count == 0:
-        raise ValueError(f"{source_table}: empty snapshot for {cob_dt}, refusing to replace {target_table}")
-
-    # 1) Ghi vào staging (bảng tạm cùng schema, không ràng buộc) rồi upsert.
-    staging = f"{target_table}__staging"
-    _run_sql(spark, f"DROP TABLE IF EXISTS {staging}", props)
-    _run_sql(
-        spark,
-        f"CREATE TABLE {staging} AS SELECT * FROM {target_table} WITH NO DATA",
-        props,
-    )
-    # PostgreSQL can combine compatible batched INSERTs into multi-row statements.
-    # Only the staging load uses these options, never the target upsert.
-    write_props = {**props, "reWriteBatchedInserts": "true", "batchsize": "4096"}
-    df.write.jdbc(JDBC_URL, staging, mode="append", properties=write_props)
-
-    # 2) INSERT ... ON CONFLICT DO UPDATE  → idempotent.
-    cols = ", ".join(f'"{c}"' for c in col_names)
-    update_cols = [c for c in col_names if c not in keys]
-    if update_cols:
-        set_clause = ", ".join(f'"{c}" = EXCLUDED."{c}"' for c in update_cols)
-        # Avoid rewriting millions of identical rows on a replay. IS DISTINCT
-        # FROM is null-safe, including transitions from/to NULL.
-        changed = " OR ".join(f'dst."{c}" IS DISTINCT FROM EXCLUDED."{c}"' for c in update_cols)
-        conflict = f"DO UPDATE SET {set_clause} WHERE {changed}"
+def _csv_copy(spark, df, conn, target):
+    """Use the existing pgJDBC driver, without collecting rows into Python."""
+    jvm = spark._jvm
+    if spark.sparkContext.master.startswith("local[") or spark.sparkContext.master == "local":
+        root = "file:///tmp"
     else:
-        conflict = "DO NOTHING"
-    key_def = ", ".join(f'"{k}"' for k in keys)
-    upsert = (
-        f"INSERT INTO {target_table} AS dst ({cols}) SELECT {cols} FROM {staging} ON CONFLICT ({key_def}) {conflict}"
-    )
-    if target_table.endswith("_current"):
-        # Only remove keys absent from the complete snapshot. Both writes are
-        # atomic, so a constraint error also rolls back removal of stale keys.
-        match = " AND ".join(f's."{k}" = t."{k}"' for k in keys)
-        upsert = (
-            f"WITH stale AS (DELETE FROM {target_table} AS t "
-            f"WHERE EXISTS (SELECT 1 FROM {staging}) "
-            f"AND NOT EXISTS (SELECT 1 FROM {staging} AS s WHERE {match})) " + upsert
-        )
-    _run_sql(spark, upsert, props)
-    _run_sql(spark, f"DROP TABLE IF EXISTS {staging}", props)
+        root = spark.conf.get("spark.sql.catalog.lakehouse.warehouse").rstrip("/")
+    location = f"{root}/_serving_transfer/{uuid4().hex}"
+    path = jvm.org.apache.hadoop.fs.Path(location)
+    fs = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    columns = ", ".join(f'"{c}"' for c in df.columns)
+    sql = f"COPY {target} ({columns}) FROM STDIN WITH (FORMAT csv, ENCODING 'UTF8')"
+    try:
+        # Spark's default whitespace trimming on CSV write would corrupt text.
+        # PostgreSQL distinguishes unquoted NULL from a quoted empty string.
+        df.write.options(
+            header="false",
+            escape='"',
+            nullValue="",
+            emptyValue='""',
+            ignoreLeadingWhiteSpace="false",
+            ignoreTrailingWhiteSpace="false",
+            timestampFormat="yyyy-MM-dd HH:mm:ss.SSSSSS",
+            timestampNTZFormat="yyyy-MM-dd HH:mm:ss.SSSSSS",
+        ).csv(location)
+        copy = conn.getCopyAPI()
+        rows = 0
+        for part in fs.listStatus(path):
+            if part.getPath().getName().startswith("part-"):
+                stream = fs.open(part.getPath())
+                try:
+                    rows += copy.copyIn(sql, stream, 1024 * 1024)
+                finally:
+                    stream.close()
+        return rows
+    finally:
+        if fs.exists(path) and not fs.delete(path, True):
+            raise OSError(f"Cannot clean up {location}")
 
-    log.info(f"  {target_table}: upsert {count:,} dòng (khoá {keys})")
-    return count
+
+def _first(stmt, sql):
+    rs = stmt.executeQuery(sql)
+    try:
+        return rs.getString(1) if rs.next() else None
+    finally:
+        rs.close()
+
+
+def _delta(current, previous, keys):
+    """Full outer join preserves deletes even after an Iceberg overwrite."""
+    from functools import reduce
+    from operator import or_
+
+    from pyspark.sql import functions as F
+
+    new = current.alias("n")
+    old = previous.alias("p")
+    joined = new.join(old, keys, "full")
+    # A non-null COB date is guaranteed by the snapshot filters on both sides.
+    removed = F.col("n.cob_dt").isNull()
+    changed = [~F.col(f"n.{c}").eqNullSafe(F.col(f"p.{c}")) for c in current.columns if c not in keys]
+    return joined.where(reduce(or_, changed, removed | F.col("p.cob_dt").isNull())).select(
+        *[F.col(c if c in keys else f"n.{c}") for c in current.columns], removed.alias("__removed")
+    )
+
+
+def _changes_sql(target, names, keys):
+    """Compare a complete staging load once, including stale target keys.
+
+    PostgreSQL 15 MERGE can fetch the target heap for every matching key,
+    even when no update is needed. Materialize just the differences first.
+    """
+    match = " AND ".join(f's."{k}" = t."{k}"' for k in keys)
+    fields = [f'COALESCE(s."{c}", t."{c}") AS "{c}"' if c in keys else f's."{c}"' for c in names]
+    removed = f's."{keys[0]}" IS NULL'
+    changes = [removed, f't."{keys[0]}" IS NULL']
+    changes.extend(f't."{c}" IS DISTINCT FROM s."{c}"' for c in names if c not in keys)
+    return (
+        f"CREATE TEMP TABLE sync_changes ON COMMIT DROP AS "
+        f"SELECT {', '.join(fields)}, {removed} AS __removed "
+        f"FROM sync_rows s FULL JOIN {target} t ON {match} WHERE {' OR '.join(changes)}"
+    )
+
+
+def _merge_sql(target, names, keys, staging):
+    match = " AND ".join(f's."{k}" = t."{k}"' for k in keys)
+    cols = ", ".join(f'"{c}"' for c in names)
+    values = ", ".join(f's."{c}"' for c in names)
+    updates = [c for c in names if c not in keys]
+    clauses = [f"MERGE INTO {target} t USING {staging} s ON {match}", "WHEN MATCHED AND s.__removed THEN DELETE"]
+    if updates:
+        changed = " OR ".join(f't."{c}" IS DISTINCT FROM s."{c}"' for c in updates)
+        assignments = ", ".join(f'"{c}" = s."{c}"' for c in updates)
+        clauses.append(f"WHEN MATCHED AND ({changed}) THEN UPDATE SET {assignments}")
+    clauses.append(f"WHEN NOT MATCHED AND NOT s.__removed THEN INSERT ({cols}) VALUES ({values})")
+    return " ".join(clauses)
+
+
+def _read_snapshot(spark, source, snapshot, day):
+    return (
+        spark.read.format("iceberg").option("snapshot-id", str(snapshot)).load(source).where(f"cob_dt = DATE '{day}'")
+    )
+
+
+def _publish(spark, conn, stmt, source, target, keys, day, full):
+    # Serialize writers before looking up the source snapshot or the watermark.
+    if _first(stmt, f"SELECT pg_try_advisory_xact_lock(hashtextextended('{target}', 0))") != "t":
+        raise RuntimeError(f"{target} already has a writer")
+    spark.catalog.refreshTable(source)
+    ref = spark.sql(f"SELECT snapshot_id FROM {source}.refs WHERE name = 'main'").first()
+    if not ref:
+        raise ValueError(f"{source}: missing snapshot")
+    snapshot = int(ref[0])
+    state = f"{target.split('.')[0]}._sync_state"
+    exists = _first(stmt, f"SELECT to_regclass('{target}')") is not None
+    current = _read_snapshot(spark, source, snapshot, day)
+    names, definition = _definition(current.schema, keys)
+    key_def = ", ".join(f'"{k}"' for k in keys)
+    signature = hashlib.sha256(f"{source}|{definition}|{key_def}".encode()).hexdigest()
+    last = None
+    if exists and not full:
+        last = _first(
+            stmt,
+            f"""SELECT snapshot_id FROM {state}
+            WHERE target_name='{target}' AND relation_id='{target}'::regclass
+              AND signature='{signature}' AND cob_dt=DATE '{day}'""",
+        )
+    if last is not None and int(last) == snapshot:
+        log.info("%s unchanged snapshot=%s, skip", target, snapshot)
+        return 0
+
+    total = current.count()
+    if not total:
+        raise ValueError(f"{source}: empty snapshot for {day}, refusing to replace {target}")
+    delta = False
+    frame = current
+    if last is not None:
+        # dbt can replace a table, and Iceberg can expire a snapshot. In both
+        # cases reconcile the complete slice, never infer changes from appends.
+        retained = spark.sql(f"SELECT 1 FROM {source}.snapshots WHERE snapshot_id={int(last)}").first()
+        if retained:
+            previous = _read_snapshot(spark, source, int(last), day)
+            frame = _delta(current, previous, keys)
+            delta = True
+
+    if not exists:
+        stmt.executeUpdate(f"CREATE TABLE {target} ({definition})")
+        copied = _csv_copy(spark, frame, conn, target)
+        if copied != total:
+            raise ValueError(f"Expected {total} rows, copied {copied}")
+        stmt.executeUpdate(f"ALTER TABLE {target} ADD PRIMARY KEY ({key_def})")
+        affected = copied
+        mode = "bootstrap"
+    else:
+        mode = "delta" if delta else "reconcile"
+        extra = ", __removed BOOLEAN NOT NULL" if delta else ""
+        definition = ", ".join(
+            f'"{f.name}" {_pg_type(f.dataType)}' + (" NOT NULL" if f.name in keys else "")
+            for f in current.schema.fields
+        )
+        stmt.executeUpdate(f"CREATE TEMP TABLE sync_rows ({definition}{extra}) ON COMMIT DROP")
+        copied = _csv_copy(spark, frame, conn, "sync_rows")
+        if not delta and copied != total:
+            raise ValueError(f"Expected {total} rows, copied {copied}")
+        affected = 0
+        if copied:
+            stmt.executeUpdate("ANALYZE sync_rows")
+            staging = "sync_rows"
+            if not delta:
+                stmt.executeUpdate("SET LOCAL work_mem = '64MB'")
+                stmt.executeUpdate(_changes_sql(target, names, keys))
+                stmt.executeUpdate("ANALYZE sync_changes")
+                staging = "sync_changes"
+            if _first(stmt, f"SELECT 1 FROM {staging} LIMIT 1"):
+                affected = stmt.executeUpdate(_merge_sql(target, names, keys, staging))
+        actual = int(_first(stmt, f"SELECT count(*) FROM {target}"))
+        if actual != total:
+            raise ValueError(f"{target}: expected {total}, found {actual}")
+    stmt.executeUpdate(f"""INSERT INTO {state} (target_name, relation_id, signature, cob_dt, snapshot_id, row_count)
+        VALUES ('{target}', '{target}'::regclass, '{signature}', DATE '{day}', {snapshot}, {total})
+        ON CONFLICT (target_name) DO UPDATE SET relation_id=excluded.relation_id, signature=excluded.signature,
+            cob_dt=excluded.cob_dt, snapshot_id=excluded.snapshot_id, row_count=excluded.row_count""")
+    log.info("%s mode=%s total=%s copied=%s affected=%s snapshot=%s", target, mode, total, copied, affected, snapshot)
+    return total
+
+
+def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full=False):
+    """Commit data and cursor together, one transaction per serving table."""
+    day = date.fromisoformat(cob_dt).isoformat()
+    for name in (source_table, target_table):
+        if not re.fullmatch(r"[a-z_]\w*(?:\.[a-z_]\w*)+", name):
+            raise ValueError(f"Invalid table name: {name}")
+    conn = spark._sc._jvm.java.sql.DriverManager.getConnection(JDBC_URL, props["user"], props["password"])
+    try:
+        conn.setAutoCommit(False)
+        stmt = conn.createStatement()
+        result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full)
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def load_config(path: Path) -> dict:
@@ -204,53 +316,64 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cob_dt", required=True, help="Business date YYYY-MM-DD")
     parser.add_argument("--config", default=str(CONFIG_FILE), help="Đường dẫn YAML config")
     parser.add_argument("--only", default="", help="Danh sách tên bảng, phân tách bằng dấu phẩy")
+    parser.add_argument("--full", action="store_true", help="Reconcile all rows, ignoring saved snapshot pointers")
+    parser.add_argument("--workers", type=int, choices=(1, 2), default=1, help="Concurrent table transactions")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    cob_dt = args.cob_dt
+    cob_dt = date.fromisoformat(args.cob_dt).isoformat()
     config = load_config(Path(args.config))
-    target_schema = config["target_schema"]
+    schema = config["target_schema"]
+    if not re.fullmatch(r"[a-z_]\w*", schema):
+        raise ValueError("Invalid target schema")
     tables = config["tables"]
-
+    names = {spec["name"] for spec in tables}
+    if not tables or len(names) != len(tables):
+        raise ValueError("Expected a nonempty set of distinct serving tables")
     if args.only:
         wanted = {t.strip() for t in args.only.split(",") if t.strip()}
+        if not wanted or wanted - names:
+            raise ValueError("Expected known serving tables in --only")
         tables = [t for t in tables if t["name"] in wanted]
 
-    log.info(f"Serving Sync — cob_dt={cob_dt}, {len(tables)} bảng → schema {target_schema}")
-    spark = get_spark_session("serving-sync")
     props = _jdbc_props()
-
-    # Schema đích: tạo một lần (idempotent).
-    _run_sql(spark, f"CREATE SCHEMA IF NOT EXISTS {target_schema}", props)
-
-    synced, skipped, failures = [], [], []
+    spark = get_spark_session("serving-sync")
     try:
-        for spec in tables:
+        _run_sql(spark, f"CREATE SCHEMA IF NOT EXISTS {schema}", props)
+        _run_sql(
+            spark,
+            f"""CREATE TABLE IF NOT EXISTS {schema}._sync_state (
+            target_name TEXT PRIMARY KEY, relation_id OID NOT NULL, signature TEXT NOT NULL,
+            cob_dt DATE NOT NULL, snapshot_id BIGINT NOT NULL, row_count BIGINT NOT NULL)""",
+            props,
+        )
+
+        def publish(spec):
             name = spec["name"]
-            source_table = f"{SOURCE_PREFIX}.{name}"
-            target_table = f"{target_schema}.{name}"
             try:
-                if not spark.catalog.tableExists(source_table):
-                    log.warning(f"  {source_table} không tồn tại — bỏ qua.")
-                    skipped.append(name)
-                    continue
-                rows = upsert_table(spark, source_table, target_table, spec["key"], cob_dt, props)
-                (synced if rows else skipped).append(name)
-            except Exception as exc:  # noqa: BLE001
-                # Một bảng lỗi không che các bảng khác: ghi nhận rồi tiếp tục.
-                failures.append(f"{name}: {exc}")
-                log.error(f"  {name} LỖI: {exc}")
+                rows = upsert_table(
+                    spark, f"{SOURCE_PREFIX}.{name}", f"{schema}.{name}", spec["key"], cob_dt, props, full=args.full
+                )
+                return "synced" if rows else "unchanged"
+            except Exception as exc:  # noqa: BLE001 — report all failures, then fail the task
+                # Spark and PostgreSQL errors can contain values from rejected rows.
+                detail = str(exc) if isinstance(exc, (ValueError, TypeError)) else type(exc).__name__
+                log.error("Sync failed for %s: %s", name, detail[:250])
+                return "failed"
+
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            results = list(pool.map(publish, tables))
+        log.info(
+            "Serving sync: %s synced, %s unchanged, %s failed",
+            results.count("synced"),
+            results.count("unchanged"),
+            results.count("failed"),
+        )
+        return int("failed" in results)
     finally:
         spark.stop()
-
-    log.info(f"Sync xong: {len(synced)} OK, {len(skipped)} bỏ qua, {len(failures)} lỗi.")
-    if failures:
-        for f in failures:
-            log.error(f"  - {f}")
-        return 1
-    return 0
 
 
 if __name__ == "__main__":

@@ -8,12 +8,12 @@
 # Mỗi mục dưới đây khai một bảng serving cần mirror sang PostgreSQL:
 #   source  : bảng Iceberg (lakehouse.serving.<name>)
 #   target  : bảng PostgreSQL (serving.<name>)
-#   key     : khoá nghiệp vụ để upsert ON CONFLICT (phải unique)
+#   key     : khoá nghiệp vụ để MERGE (phải unique)
 #
 # Bảng PostgreSQL được tạo tự động từ schema Iceberg lần chạy đầu (xem
 # sync_postgres.py) — không cần viết DDL tay cho từng bảng, đúng ADR-0006
-# (metadata-driven). Chỉ bảng có thật trong Iceberg mới được sync; bảng thiếu
-# thì job bỏ qua kèm cảnh báo, không chết.
+# (metadata-driven). Bảng thiếu hoặc rỗng làm task thất bại.
+# Mỗi bảng và mốc snapshot trong _sync_state được commit cùng transaction.
 #
 # Grain (từ dbt/models/serving/_serving_models.yml):
 #   customer_id   → 1 dòng / khách hàng (10 bảng)

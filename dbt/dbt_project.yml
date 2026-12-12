@@ -32,6 +32,8 @@ models:
       # view không khả dụng: Iceberg REST catalog của Trino không hỗ trợ createView
       +materialized: table
       +schema: serving
+      # Trino Iceberg keeps prior snapshot IDs for PostgreSQL change detection.
+      +on_table_exists: replace
       +tags: ["serving"]
     # ─── SEMANTIC LAYER (MetricFlow) ──────────────────────────────────────
     # Định nghĩa metric dùng chung (ROADMAP 3.8). Chỉ time spine là bảng vật lý;

@@ -5,8 +5,7 @@ Context: ADR-0019. Tầng serving ghi vào Iceberg (`lakehouse.serving.*`) và �
 qua Trino — đúng cho analytics lịch sử. Nghiệp vụ Merchant QR/POS cần thêm một
 backend PostgreSQL cho point-lookup độ trễ thấp (app/dashboard real-time).
 
-DAG này đồng bộ các bảng serving từ Iceberg sang PostgreSQL bằng upsert idempotent
-(staging → ON CONFLICT DO UPDATE). Chạy sau khi tầng serving đã được build.
+DAG này đồng bộ các bảng serving từ Iceberg sang PostgreSQL bằng COPY và MERGE theo snapshot Iceberg. Chạy sau khi tầng serving đã được build.
 """
 
 from datetime import date, timedelta
@@ -126,7 +125,10 @@ audit_failed = PythonOperator(
 # ---------------------------------------------------------------------------
 sync_serving = BashOperator(
     task_id="sync_serving_to_postgres",
-    bash_command=f"{SPARK_SUBMIT} {APPLICATION_PATH} --cob_dt {COB_DT}",
+    bash_command=(
+        f"{SPARK_SUBMIT} {APPLICATION_PATH} --cob_dt {COB_DT} --workers 2 "
+        "{{ '--full' if dag_run and dag_run.conf.get('full_sync') is true else '' }}"
+    ),
     dag=dag,
 )
 

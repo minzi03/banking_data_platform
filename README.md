@@ -1849,7 +1849,7 @@ A portfolio project is judged on whether it behaves like production, not on whet
 | Schema drift | Additive vs breaking classification, checked in the pipeline | `airflow/dags/ops/ops_schema_drift_dag.py` |
 | Reconciliation (source ↔ topic ↔ Bronze) | Read-only gate; exits non-zero on invariant violation | `code_etl/cdc/reconcile_cdc.py` |
 | End-of-day reconciliation (streaming vs batch + balance control total) | Counts and balance tie-out per `cob_dt`; FAIL stops the DAG | `code_etl/shared/ops/eod_reconciliation.py` |
-| Real-time serving sync (Iceberg → PostgreSQL) | Idempotent upsert (`ON CONFLICT`); target table auto-created from Iceberg schema | `code_etl/serving/sync_postgres.py`, ADR-0019 |
+| [Daily serving sync](docs/evidence/benchmarks/serving-incremental-23m.md) (Iceberg → PostgreSQL) | Snapshot diff with PostgreSQL 15 COPY and MERGE, atomic per table | `code_etl/serving/sync_postgres.py`, ADR-0019 |
 | PII masking | Merchant/customer name & phone masked before Gold; daily DAG | `airflow/dags/ops/ops_pii_masking_daily_dag.py` |
 | Lineage & catalogue | OpenMetadata lineage + glossary; evidence manifest | `openmetadata/`, `code_etl/shared/ops/lineage_tracker.py` |
 | Iceberg maintenance | Weekly `compact` + `expire_snapshots` + `remove_orphan_files` | `airflow/dags/ops/ops_maintenance_weekly_dag.py` |

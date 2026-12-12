@@ -1,14 +1,4 @@
-"""
-Tests for code_etl/serving/sync_postgres.py
-
-Covers:
-  - _pg_type: Spark → PostgreSQL type mapping (Decimal precision/scale, unsupported → raise)
-  - load_config: YAML config shape
-  - ensure_target_table: missing upsert key → raise; DDL built from Iceberg schema
-  - parse_args: --only parsing
-
-Không cần Spark/Postgres thật: bảng và connection được mock.
-"""
+"""Regression coverage for snapshot-driven PostgreSQL serving."""
 
 import importlib.util
 import sys
@@ -45,7 +35,6 @@ finally:
 
 _pg_type = _imod._pg_type
 load_config = _imod.load_config
-ensure_target_table = _imod.ensure_target_table
 parse_args = _imod.parse_args
 CONFIG_FILE = _imod.CONFIG_FILE
 
@@ -114,62 +103,6 @@ class TestConfig:
         assert by_name["fraud_risk_txn_current"]["key"] == ["txn_id"]
 
 
-class TestEnsureTargetTable:
-    @staticmethod
-    def _spark_with_columns(cols):
-        """Mock Spark sao cho spark.table(src).schema.fields trả về các cột cho trước."""
-        spark = MagicMock()
-        fields = []
-        for name, dtype in cols:
-            field = MagicMock()
-            field.name = name
-            field.dataType = dtype
-            fields.append(field)
-        spark.table.return_value.schema.fields = fields
-        return spark
-
-    def test_missing_key_raises(self):
-        spark = self._spark_with_columns([("a", _fake_type("StringType"))])
-        with patch.object(_imod, "_run_sql"), pytest.raises(ValueError, match="khoá upsert"):
-            ensure_target_table(spark, "lakehouse.serving.x", "serving.x", ["customer_id"], {})
-
-    def test_returns_column_names_in_order(self):
-        cols = [
-            ("customer_id", _fake_type("LongType")),
-            ("cob_dt", _fake_type("DateType")),
-            ("aum_total", _fake_type("DecimalType", precision=18, scale=2)),
-        ]
-        spark = self._spark_with_columns(cols)
-        with patch.object(_imod, "_run_sql") as mock_sql:
-            names = ensure_target_table(spark, "lakehouse.serving.x", "serving.x", ["customer_id"], {})
-        assert names == ["customer_id", "cob_dt", "aum_total"]
-        calls = [c[0][1] for c in mock_sql.call_args_list]
-        ddl = next(c for c in calls if "CREATE TABLE" in c)
-        assert "CREATE TABLE IF NOT EXISTS serving.x" in ddl
-        assert 'PRIMARY KEY ("customer_id")' in ddl
-        assert '"aum_total" NUMERIC(18,2)' in ddl
-        assert not any("CREATE INDEX" in c for c in calls)
-
-    def test_composite_primary_key_keeps_lookup_prefix_without_duplicate_index(self):
-        cols = [
-            ("merchant_id", _fake_type("LongType")),
-            ("txn_year", _fake_type("IntegerType")),
-            ("txn_month", _fake_type("IntegerType")),
-        ]
-        spark = self._spark_with_columns(cols)
-        with patch.object(_imod, "_run_sql") as mock_sql:
-            ensure_target_table(
-                spark,
-                "lakehouse.serving.merchant_ranking_current",
-                "serving.merchant_ranking_current",
-                ["merchant_id", "txn_year", "txn_month"],
-                {},
-            )
-        mock_sql.assert_called_once()
-        ddl = mock_sql.call_args.args[1]
-        assert 'PRIMARY KEY ("merchant_id", "txn_year", "txn_month")' in ddl
-
-
 class TestParseArgs:
     def test_only_defaults_empty(self):
         with patch("sys.argv", ["sync_postgres.py", "--cob_dt", "2025-12-31"]):
@@ -182,33 +115,135 @@ class TestParseArgs:
             parse_args()
 
 
-def test_current_sync_removes_absent_composite_keys_atomically():
-    spark = MagicMock()
-    spark.sql.return_value.count.return_value = 2
-    keys = ["merchant_id", "txn_minute"]
-    with (
-        patch.object(_imod, "ensure_target_table", return_value=[*keys, "cob_dt"]),
-        patch.object(_imod, "_run_sql") as run,
-    ):
-        _imod.upsert_table(spark, "src", "serving.revenue_current", keys, "2026-12-11", {})
-    sql = next(call.args[1] for call in run.call_args_list if "ON CONFLICT" in call.args[1])
-    assert "DELETE FROM serving.revenue_current AS t" in sql
-    assert "NOT EXISTS" in sql
-    assert "AS dst" in sql
-    assert 'WHERE dst."cob_dt" IS DISTINCT FROM EXCLUDED."cob_dt"' in sql
-    write = spark.sql.return_value.write.jdbc
-    assert write.call_args.args[1] == "serving.revenue_current__staging"
-    assert write.call_args.kwargs["properties"]["reWriteBatchedInserts"] == "true"
-    assert 's."merchant_id" = t."merchant_id" AND s."txn_minute" = t."txn_minute"' in sql
+def _frame():
+    df = MagicMock()
+    df.schema.fields = []
+    for name, kind in [("id", "LongType"), ("sub", "StringType"), ("cob_dt", "DateType"), ("balance", "DecimalType")]:
+        f = MagicMock()
+        f.name = name
+        f.dataType = _fake_type(kind, 18, 2)
+        df.schema.fields.append(f)
+    df.count.return_value = 2
+    return df
 
 
-def test_empty_snapshot_does_not_replace_current():
+def test_definition_preserves_order_and_rejects_missing_key():
+    schema = _frame().schema
+    names, definition = _imod._definition(schema, ["id", "sub"])
+    assert names == ["id", "sub", "cob_dt", "balance"]
+    assert '"balance" NUMERIC(18,2)' in definition
+    with pytest.raises(ValueError, match="key"):
+        _imod._definition(schema, ["unknown"])
+
+
+def test_merge_changes_only_modified_rows_and_treats_tombstones_separately():
+    sql = _imod._merge_sql("serving.x", ["id", "sub", "balance"], ["id", "sub"], "sync_rows")
+    assert 's."id" = t."id" AND s."sub" = t."sub"' in sql
+    assert 't."balance" IS DISTINCT FROM s."balance"' in sql
+    assert "WHEN MATCHED AND s.__removed THEN DELETE" in sql
+    assert "WHEN NOT MATCHED AND NOT s.__removed THEN INSERT" in sql
+
+
+def _run(answers, *, retained=True, total=2, copied=2, full=False):
     spark = MagicMock()
-    spark.sql.return_value.count.return_value = 0
+    conn = spark._sc._jvm.java.sql.DriverManager.getConnection.return_value
+    stmt = conn.createStatement.return_value
+    stmt.executeUpdate.return_value = 1
+    spark.sql.return_value.first.side_effect = [[101], [1] if retained else None]
+    df = _frame()
+    df.count.return_value = total
     with (
-        patch.object(_imod, "ensure_target_table"),
-        patch.object(_imod, "_run_sql") as run,
-        pytest.raises(ValueError, match="empty snapshot"),
+        patch.object(_imod, "_first", side_effect=answers),
+        patch.object(_imod, "_read_snapshot", return_value=df) as read,
+        patch.object(_imod, "_delta") as delta,
+        patch.object(_imod, "_csv_copy", return_value=copied) as copy,
     ):
-        _imod.upsert_table(spark, "src", "serving.test_current", ["id"], "2026-12-11", {})
-    run.assert_not_called()
+        try:
+            n = _imod.upsert_table(
+                spark,
+                "lakehouse.serving.x",
+                "serving.x",
+                ["id", "sub"],
+                "2026-12-11",
+                {"user": "test", "password": "test"},
+                full=full,
+            )
+        except Exception:
+            conn.rollback.assert_called_once()
+            conn.commit.assert_not_called()
+            assert not any("INSERT INTO serving._sync_state" in c.args[0] for c in stmt.executeUpdate.call_args_list)
+            raise
+    conn.commit.assert_called_once()
+    conn.close.assert_called_once()
+    return n, [c.args[0] for c in stmt.executeUpdate.call_args_list], read, delta, copy
+
+
+def test_bootstrap_builds_one_composite_index_after_copy():
+    n, sql, _, _, copy = _run(["t", None])
+    assert n == 2 and copy.call_args.args[3] == "serving.x"
+    assert "CREATE TABLE serving.x" in sql[0]
+    assert 'ADD PRIMARY KEY ("id", "sub")' in sql[1]
+    assert not any("CREATE INDEX" in cmd for cmd in sql)
+    assert "INSERT INTO serving._sync_state" in sql[-1]
+
+
+def test_same_snapshot_skips_transfer():
+    n, sql, _, _, copy = _run(["t", "x", "101"])
+    assert n == 0 and not sql
+    copy.assert_not_called()
+
+
+def test_delta_pins_both_versions_and_does_not_prune_unchanged_keys():
+    _, sql, read, delta, copy = _run(["t", "x", "100", "1", "2"], copied=1)
+    assert [c.args[2] for c in read.call_args_list] == [101, 100]
+    assert copy.call_args.args[1] is delta.return_value
+    assert not any("FULL JOIN" in cmd for cmd in sql)
+    assert "INSERT INTO serving._sync_state" in sql[-1]
+
+
+@pytest.mark.parametrize("full", [True, False])
+def test_forced_or_expired_reconciliation_prunes_absent_rows(full):
+    _, sql, _, delta, _ = _run(["t", "x"] + ([] if full else ["100"]) + ["1", "2"], retained=False, full=full)
+    delta.assert_not_called()
+    assert any("FULL JOIN serving.x" in cmd and "IS DISTINCT FROM" in cmd for cmd in sql)
+    assert any("MERGE INTO serving.x t USING sync_changes" in cmd for cmd in sql)
+    assert "INSERT INTO serving._sync_state" in sql[-1]
+
+
+@pytest.mark.parametrize(
+    "answers,kwargs,reason",
+    [
+        (["t", "x", None], {"total": 0}, "empty snapshot"),
+        (["t", None], {"copied": 1}, "Expected"),
+        (["t", "x", "100", "1", "1"], {}, "expected"),
+        (["f"], {}, "writer"),
+    ],
+)
+def test_abort_without_advancing_checkpoint(answers, kwargs, reason):
+    with pytest.raises((ValueError, RuntimeError), match=reason):
+        _run(answers, **kwargs)
+
+
+@pytest.mark.integration
+def test_snapshot_diff_preserves_nulls_and_unchanged_composite_keys(tmp_path):
+    session = pytest.importorskip("pyspark.sql").SparkSession
+    spark = (
+        session.builder.master("local[2]")
+        .config("spark.ui.enabled", "false")
+        .config("spark.sql.warehouse.dir", str(tmp_path))
+        .config("spark.sql.shuffle.partitions", "2")
+        .getOrCreate()
+    )
+    try:
+        cols = "id long, kind string, value string, cob_dt string"
+        day = "2026-12-11"
+        old = spark.createDataFrame([(1, "a", None, day), (1, "b", "x", day), (2, "c", "z", day)], cols)
+        new = spark.createDataFrame([(1, "a", None, day), (1, "b", None, day), (3, "c", "z", day)], cols)
+        diff = _imod._delta(new, old, ["id", "kind"]).collect()
+        assert sorted(tuple(row) for row in diff) == [
+            (1, "b", None, day, False),
+            (2, "c", None, None, True),
+            (3, "c", "z", day, False),
+        ]
+    finally:
+        spark.stop()
