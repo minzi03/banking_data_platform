@@ -1,5 +1,7 @@
 """Run the same assertions on the CI fixture or the authenticated local stack."""
 
+import csv
+import io
 import os
 import subprocess
 from pathlib import Path
@@ -37,4 +39,5 @@ def run_trino_query(query: str, catalog: str = "iceberg", schema: str = "bronze"
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
     if result.returncode != 0:
         raise RuntimeError(f"Trino query failed: {result.stderr}")
-    return [line.strip().strip('"') for line in result.stdout.splitlines() if line.strip()]
+    # CLI emits one quoted CSV field per column. Match the Python client's row format.
+    return [",".join(row) for row in csv.reader(io.StringIO(result.stdout)) if row]
