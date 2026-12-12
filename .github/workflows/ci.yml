@@ -462,36 +462,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Docker Compose
-        run: |
-          echo "=== Validating Docker Compose ==="
-          cd docker
-          # Create .env with dummy values for CI validation
-          cat > .env << 'EOF'
-          POSTGRES_USER=ci_user
-          POSTGRES_PASSWORD=ci_password
-          POSTGRES_DB=ci_db
-          MINIO_ROOT_USER=ci_minio_user
-          MINIO_ROOT_PASSWORD=ci_minio_password
-          MINIO_BUCKET=ci-bucket
-          AIRFLOW_FERNET_KEY=ci_fernet_key
-          AIRFLOW_SECRET_KEY=ci_secret_key
-          AIRFLOW_DB=ci_airflow_db
-          AIRFLOW_ADMIN_USER=admin
-          AIRFLOW_ADMIN_PASSWORD=admin
-          AIRFLOW_ADMIN_EMAIL=admin@example.com
-          SUPERSET_SECRET_KEY=ci_superset_secret_key
-          SUPERSET_ADMIN_PASSWORD=ci_superset_admin
-          EOF
-          # Secret Trino theo từng service (ADR-0016) do bootstrap_trino_auth.py sinh.
-          # Bước này chỉ kiểm cú pháp compose, nên tạo placeholder cho ĐÚNG các file
-          # compose tham chiếu — đọc từ compose, không liệt kê tay.
-          for f in $(grep -ho 'secrets/trino/env/[A-Za-z0-9_-]*\.env' docker-compose.yml docker-compose.ci.yml | sort -u); do
-            mkdir -p "$(dirname "$f")"
-            printf 'TRINO_PASSWORD=ci-placeholder\n' > "$f"
-          done
-          docker compose config --quiet
-          docker compose -f docker-compose.ci.yml config --quiet
-          echo "✅ Docker Compose config is valid"
+        run: bash scripts/validate_compose.sh
 
       - name: Check Dockerfile syntax
         run: |
