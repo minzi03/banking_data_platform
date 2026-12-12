@@ -208,8 +208,10 @@ class TestWiring:
         dag = (PROJECT_ROOT / "airflow" / "dags" / "ops" / "ops_contract_validation_dag.py").read_text(encoding="utf-8")
         assert '"/opt/project/code_etl/shared/ops/contract_validation.py"' in dag
         assert "governance/enforcement.py" not in dag, "enforcement.py là thư viện, không chạy được như script"
-        for layer in ("silver", "gold", "serving"):
-            assert f"--layer {layer}" in dag, f"không task nào kiểm contract tầng {layer}"
+        for layer in {c.layer for c in cli.ContractRegistry().get_all_contracts().values()}:
+            task = f"validate_{layer}_contracts"
+            assert f'{task} = _validation_task("{task}", "{layer}")' in dag
+            assert task in dag.split("# Task Flow", 1)[1]
 
     def test_serving_waits_for_dbt_not_for_gold(self):
         """Serving do dbt publish; kiểm trước khi SERVING_COMPLETE là kiểm snapshot cũ."""

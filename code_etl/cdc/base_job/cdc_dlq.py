@@ -254,11 +254,11 @@ def ensure_kafka_coordinate_columns(spark, target_table: str) -> list[str]:
 
 def write_valid_to_bronze(valid_df: DataFrame, target_table: str, batch_id: int):
     """Write valid CDC events to Bronze table."""
-    if valid_df.isEmpty():
+    row_count = valid_df.count()
+    if row_count == 0:
         print(f"[Batch {batch_id}] No valid events for {target_table}")
         return 0
 
-    row_count = valid_df.count()
     valid_df.writeTo(target_table).append()
     print(f"[Batch {batch_id}] Wrote {row_count} valid events to {target_table}")
     return row_count
@@ -266,10 +266,10 @@ def write_valid_to_bronze(valid_df: DataFrame, target_table: str, batch_id: int)
 
 def write_invalid_to_dlq(dlq_df: DataFrame, batch_id: int):
     """Write invalid CDC events to Dead Letter Queue table."""
-    if dlq_df.isEmpty():
+    row_count = dlq_df.count()
+    if row_count == 0:
         return 0
 
-    row_count = dlq_df.count()
     dlq_df.writeTo("lakehouse.bronze.cdc_dead_letter").append()
     print(f"[Batch {batch_id}] ⚠ Wrote {row_count} INVALID events to DLQ")
     return row_count

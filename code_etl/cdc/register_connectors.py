@@ -106,6 +106,7 @@ def main():
                     "core_banking.txn_account"
                 ),
                 "slot.name": "debezium_core_banking",
+                "custom.metric.tags": "source=core_banking",
                 "publication.name": "debezium_pub_core",
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",
@@ -138,6 +139,7 @@ def main():
                 "schema.include.list": "card_crm",
                 "table.include.list": ("card_crm.card,card_crm.card_txn,card_crm.crm_interaction"),
                 "slot.name": "debezium_card_crm",
+                "custom.metric.tags": "source=card_crm",
                 "publication.name": "debezium_pub_card",
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",
@@ -172,6 +174,7 @@ def main():
                     "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket"
                 ),
                 "slot.name": "debezium_digital_banking",
+                "custom.metric.tags": "source=digital_banking",
                 "publication.name": "debezium_pub_digital",
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",

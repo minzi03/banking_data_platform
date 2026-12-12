@@ -52,15 +52,15 @@ with DAG(
 
     **Important:** Streaming jobs run continuously once started.
     - To stop a streaming job, kill the Spark application via Spark Master UI
-    - Streaming jobs will automatically restart on cluster restart
+    - After a cluster restart, trigger this DAG to resume from checkpoints.
 
     ### Streaming Jobs:
     - core_account (30s trigger)
     - core_customer (30s trigger)
-    - core_transaction (10s trigger)
+    - core_transaction (30s trigger)
     - card_account (30s trigger)
-    - card_transaction (10s trigger)
-    - online_transaction (10s trigger)
+    - card_transaction (30s trigger)
+    - online_transaction (30s trigger)
     - qr_payment (10s trigger) — sự kiện QR từ `scripts/qr_payment_producer.py`,
       không qua Debezium; producer phát đúng envelope nên dùng chung job này.
     """,

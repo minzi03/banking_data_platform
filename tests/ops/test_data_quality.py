@@ -617,3 +617,28 @@ class TestBoundsLabel:
 
     def test_both_bounds_including_zero(self):
         assert _bounds_label(0, 100) == "[0, 100]"
+
+
+@pytest.mark.integration
+def test_card_amount_signs_on_real_spark(tmp_path):
+    """Exercise the production rule with legitimate credits and incorrect signs."""
+    session = pytest.importorskip("pyspark.sql").SparkSession
+    spark = (
+        session.builder.master("local[1]")
+        .config("spark.ui.enabled", "false")
+        .config("spark.sql.warehouse.dir", str(tmp_path))
+        .getOrCreate()
+    )
+    try:
+        checks = load_rules(_dq_mod.RULES_FILE)["tables"]["lakehouse.silver.fact_card_txn"]["checks"]
+        rule = next(check for check in checks if check["name"] == "range_check")
+        valid = [("PURCHASE", 100), ("CASH_ADVANCE", 200), ("REFUND", -100), ("REVERSAL", -200)]
+        invalid = [(kind, -amount) for kind, amount in valid]
+        for rows, status in [(valid, "PASS"), (invalid, "FAIL")]:
+            spark.createDataFrame(rows, ["txn_type", "txn_amount"]).createOrReplaceTempView("card_signs")
+            actual, _, details = check_range(spark, "card_signs", rule)
+            assert actual == status, details
+            if status == "FAIL":
+                assert "4 values out of range" in details
+    finally:
+        spark.stop()

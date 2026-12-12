@@ -65,3 +65,15 @@ def test_every_connector_sends_decimals_as_strings(path):
     assert modes == ["string"] * len(connectors), (
         f"{path}: {len(connectors)} connector, decimal.handling.mode = {modes}"
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["code_etl/cdc/register_connectors.py", "airflow/dags/cdc/cdc_register_connectors_dag.py"],
+)
+def test_shared_topic_prefix_has_distinct_metric_tags(path):
+    """The three connectors share one Connect JVM and must register distinct MBeans."""
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
+    tags = re.findall(r'"custom\.metric\.tags":\s*"source=(\w+)"', text)
+    assert len(tags) == len(SLOT_NAME.findall(text))
+    assert set(tags) == {"core_banking", "card_crm", "digital_banking"}

@@ -61,7 +61,7 @@ DEFAULT_ARGS = {
 dag = DAG(
     DAG_ID,
     default_args=DEFAULT_ARGS,
-    description="Contract validation — Silver, Gold and serving snapshots of cob_dt",
+    description="Contract validation — Bronze, Silver, Gold and serving snapshots of cob_dt",
     schedule_interval="0 9 * * *",  # Daily at 9:00 AM (Production - after DQ)
     catchup=False,
     max_active_runs=1,  # ghi bảng: hai lượt cùng cob_dt tranh nhau (PII 2026-09-30)
@@ -131,7 +131,6 @@ audit_failed = PythonOperator(
 
 # ---------------------------------------------------------------------------
 # Contract Validation Tasks — BashOperator + docker exec (same as Bronze/Silver DAGs)
-# Layers: --layer silver, --layer gold, --layer serving.
 # ---------------------------------------------------------------------------
 
 
@@ -150,6 +149,7 @@ def _validation_task(task_id: str, layer: str) -> BashOperator:
     )
 
 
+validate_bronze_contracts = _validation_task("validate_bronze_contracts", "bronze")
 validate_silver_contracts = _validation_task("validate_silver_contracts", "silver")
 validate_gold_contracts = _validation_task("validate_gold_contracts", "gold")
 validate_serving_contracts = _validation_task("validate_serving_contracts", "serving")
@@ -161,9 +161,14 @@ validate_serving_contracts = _validation_task("validate_serving_contracts", "ser
     [wait_silver, wait_gold]
     >> audit_started
     >> start
-    >> [validate_silver_contracts, validate_gold_contracts]
+    >> [validate_bronze_contracts, validate_silver_contracts, validate_gold_contracts]
     >> end
     >> audit_completed
 )
 [start, wait_serving] >> validate_serving_contracts >> end
-[validate_silver_contracts, validate_gold_contracts, validate_serving_contracts] >> audit_failed
+[
+    validate_bronze_contracts,
+    validate_silver_contracts,
+    validate_gold_contracts,
+    validate_serving_contracts,
+] >> audit_failed

@@ -135,10 +135,8 @@ def run_initial_load(spark, cob_dt, jdbc_url, db_user, db_password, logger):
 
             logger.info(f"Writing to {iceberg_table}")
             write_to_iceberg(df, iceberg_table, logger)
-            row_count = 0  # Skip count to avoid OOM on large tables
-
-            results["success"].append((table_name, row_count))
-            logger.info(f"✓ {table_name}: {row_count:,} rows loaded")
+            results["success"].append((table_name, None))
+            logger.info(f"✓ {table_name}: loaded (row_count=not_measured)")
 
         except Exception as e:  # noqa: BLE001
             logger.error(f"✗ {table_name} FAILED: {e}")
@@ -167,12 +165,7 @@ def main():
         logger.info("=" * 60)
 
         for name, _count in results["success"]:
-            # KHÔNG log "0 rows": row_count được hard-code 0 để tránh count()
-            # gây OOM trên bảng lớn, nên nó chưa bao giờ là số đo. Log số 0 như
-            # một measurement khiến người đọc kết luận sai — lần clean rebuild
-            # đã có tình huống Bronze báo "16/16 loaded, 0 rows" trong khi thực
-            # tế 2.3M dòng đã vào. Số dòng thật đo bằng
-            # docs/evidence/metrics-manifest.sql, không đọc từ log job.
+            # Avoid a second JDBC scan. Measure persisted rows via the metrics manifest.
             logger.info(f"  ✓ {name}: loaded (row_count=not_measured)")
 
         if results["failed"]:

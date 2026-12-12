@@ -200,19 +200,29 @@ def check_range(spark, table: str, rule: dict) -> tuple[str, str, str]:
         if col_name not in df.columns:
             return "FAIL", "N/A", f"Column '{col_name}' not found"
 
-        total = df.count()  # noqa: F841
-        out_of_range = (
-            df.filter((df[col_name] < min_val) | (df[col_name] > max_val)).count()
-            if min_val is not None and max_val is not None
-            else 0
-        )
-
-        if min_val is not None and max_val is None:
-            out_of_range = df.filter(df[col_name] < min_val).count()
-        elif min_val is None and max_val is not None:
-            out_of_range = df.filter(df[col_name] > max_val).count()
-
+        value = df[col_name]
         bounds = _bounds_label(min_val, max_val)
+        if "negative_for" in rule:
+            from pyspark.sql import functions as F
+
+            # Reverse the sign for credits before applying the same bounds.
+            # A positive refund must fail just like a negative purchase.
+            category = rule["negative_for"]["column"]
+            credits = rule["negative_for"]["values"]
+            if category not in df.columns or not isinstance(credits, list) or not credits:
+                return "FAIL", "N/A", "Invalid negative_for column or values"
+            value = F.when(df[category].isin(credits), -value).otherwise(value)
+            bounds += f" after reversing sign for {category} in {credits}"
+
+        if min_val is None and max_val is None:
+            return "FAIL", "N/A", "Missing range bounds"
+        if min_val is None:
+            invalid = value > max_val
+        elif max_val is None:
+            invalid = value < min_val
+        else:
+            invalid = (value < min_val) | (value > max_val)
+        out_of_range = df.filter(invalid).count()
         if out_of_range > 0:
             return "FAIL", bounds, f"{out_of_range} values out of range {bounds}{scope}"
         return "PASS", bounds, f"All values within bounds {bounds}{scope}"

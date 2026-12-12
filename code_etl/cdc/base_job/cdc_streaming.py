@@ -50,6 +50,16 @@ def process_cdc_batch(batch_df, batch_id: int, target_table: str, config: dict, 
         config: YAML configuration
         spark: SparkSession for DDL operations
     """
+    # Multiple actions (validation, counts, Bronze, DLQ and enrichment) must
+    # consume a stateful stream only once per micro-batch.
+    batch_df.persist()
+    try:
+        _write_batch(batch_df, batch_id, target_table, config, spark)
+    finally:
+        batch_df.unpersist()
+
+
+def _write_batch(batch_df, batch_id: int, target_table: str, config: dict, spark: SparkSession):
     if batch_df.isEmpty():
         return
 

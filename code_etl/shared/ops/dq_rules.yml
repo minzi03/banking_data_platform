@@ -228,7 +228,7 @@ tables:
         min_rows: 1
       - name: null_check
         severity: FAIL
-        columns: [txn_id, card_id, customer_id, txn_date, txn_amount]
+        columns: [txn_id, card_id, customer_id, txn_date, txn_amount, txn_type]
       - name: unique_check
         severity: FAIL
         columns: [txn_id]
@@ -236,6 +236,9 @@ tables:
         severity: WARN
         column: txn_amount
         min_value: 0
+        negative_for:
+          column: txn_type
+          values: [REFUND, REVERSAL]
       - name: referential_integrity
         severity: FAIL
         column: card_id
