@@ -71,6 +71,10 @@ Airflow lấy ngày ICT từ `data_interval_start`. Lượt chạy thủ công c
 
 Mart churn dùng quy tắc theo thời gian kể từ giao dịch cuối. Các script trong `ml/` cung cấp luồng thử nghiệm riêng cho churn, credit scoring và drift. [Mô hình dbt](dbt/README.md) · [Tài liệu đầu ra](docs/03-data/data-output-documentation.md) · [FastAPI](api/README.md)
 
+## Bảo trì Iceberg và truy vấn Trino
+
+Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại manifest lúc 03:00 Chủ nhật. [Kết quả trên 23 triệu giao dịch và hướng dẫn vận hành](docs/evidence/benchmarks/iceberg-trino-23m.md) mô tả cấu hình đọc Trino, đối soát và điều kiện dọn snapshot.
+
 ## Đường CDC và đối soát
 
 [Benchmark 7 luồng và hướng dẫn khôi phục checkpoint](docs/evidence/benchmarks/cdc-runtime.md) · Đã đo 2 giờ 47 phút, dừng trước mốc 24 giờ.

@@ -338,6 +338,7 @@ services:
       - ..:/opt/project
       - spark-data:/opt/spark/data
       - cdc-progress:/var/run/cdc-progress
+      - iceberg-inventory:/var/run/iceberg
       - ./spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
     mem_limit: 9000m
     healthcheck:
@@ -1132,6 +1133,7 @@ services:
       retries: 3
       start_period: 10s
     volumes:
+      - iceberg-inventory:/var/run/iceberg:ro
       - ./secrets/trino/trino.pem:/etc/trino-ca/trino.pem:ro
     mem_limit: 128m
     depends_on:
@@ -1147,6 +1149,7 @@ volumes:
   minio-data:
   spark-data:
   cdc-progress:
+  iceberg-inventory:
   airflow-logs:
   om-mysql-data:
   om-es-data:

@@ -199,13 +199,44 @@ def format_prometheus_metrics(data: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def inventory_metrics(path="/var/run/iceberg/inventory.json"):
+    """Publish the last complete inventory, without scanning the catalog on scrape."""
+    try:
+        with open(path, encoding="utf8") as source:
+            data = json.load(source)
+        rows = data["tables"]
+        if not rows:
+            raise ValueError("No tables")
+        lines = [f"iceberg_inventory_timestamp_seconds {float(data['time'])}"]
+        for row in rows:
+            catalog, layer, table = row["table"].split(".")
+            if catalog != "lakehouse" or not all(name.replace("_", "").isalnum() for name in (layer, table)):
+                raise ValueError("Invalid identifier")
+            for metric in (
+                "data_files",
+                "small_files",
+                "candidates",
+                "delete_files",
+                "manifests",
+                "snapshots",
+                "bytes",
+                "partitions",
+                "max_files_per_partition",
+                "max_partition_bytes",
+            ):
+                lines.append(f'iceberg_{metric}{{layer="{layer}",table="{table}"}} {int(row[metric])}')
+        return "\n".join(["iceberg_inventory_up 1", *lines]) + "\n"
+    except (OSError, KeyError, TypeError, ValueError):
+        return "iceberg_inventory_up 0\n"
+
+
 class MetricsHandler(http.server.BaseHTTPRequestHandler):
     """HTTP handler for /metrics endpoint."""
 
     def do_GET(self):
         if self.path == "/metrics":
             data = get_freshness_data()
-            output = format_prometheus_metrics(data)
+            output = format_prometheus_metrics(data) + inventory_metrics()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4")
             self.end_headers()

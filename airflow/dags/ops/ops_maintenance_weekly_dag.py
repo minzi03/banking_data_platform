@@ -1,7 +1,4 @@
-"""
-Ops DAG — Iceberg Maintenance (weekly, Chủ nhật 02:00).
-Chạy compact + expire_snapshots + remove_orphan_files cho tất cả bảng Iceberg.
-"""
+"""Weekly Iceberg inventory, compaction and manifest rewrite on Sunday at 03:00 ICT."""
 
 from datetime import timedelta
 
@@ -29,15 +26,16 @@ DEFAULT_ARGS = {
 SPARK_SUBMIT = (
     "/usr/bin/docker exec banking-spark-worker-1 "
     "/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-    "--conf spark.driver.memory=512m "
-    "--conf spark.executor.memory=768m "
-    "--conf spark.executor.cores=1"
+    "--conf spark.sql.defaultCatalog=spark_catalog "
+    "--conf spark.driver.memory=1g "
+    "--conf spark.executor.memory=1g "
+    "--conf spark.executor.cores=1 --conf spark.cores.max=2"
 )
 
 dag = DAG(
     DAG_ID,
     default_args=DEFAULT_ARGS,
-    description="Weekly Iceberg maintenance — compact, expire, orphan cleanup",
+    description="Weekly Iceberg maintenance — compact and repack manifests",
     schedule_interval="0 3 * * 0",  # Weekly on Sunday at 3:00 AM (Production)
     catchup=False,
     max_active_runs=1,  # ghi bảng: hai lượt cùng cob_dt tranh nhau (PII 2026-09-30)
@@ -47,30 +45,13 @@ dag = DAG(
 
 start = make_start_flag_task("start", DAG_ID, "ops", dag)
 
-# Fact tables: compact + expire + orphan (nặng nhất)
-maintain_fact = BashOperator(
-    task_id="maintain_fact_tables",
-    bash_command=f"{SPARK_SUBMIT} {APPLICATION_PATH} --target fact --mode full",
-    execution_timeout=timedelta(hours=3),
-    dag=dag,
-)
-
-# Mart/segment tables: compact + expire + orphan
-maintain_mart = BashOperator(
-    task_id="maintain_mart_tables",
-    bash_command=f"{SPARK_SUBMIT} {APPLICATION_PATH} --target mart --mode full",
-    execution_timeout=timedelta(hours=2),
-    dag=dag,
-)
-
-# Dimension tables: expire only (ít thay đổi)
-maintain_dim = BashOperator(
-    task_id="maintain_dim_tables",
-    bash_command=f"{SPARK_SUBMIT} {APPLICATION_PATH} --target dim --mode expire_only",
-    execution_timeout=timedelta(hours=1),
+maintain = BashOperator(
+    task_id="optimize_iceberg_tables",
+    bash_command=f"{SPARK_SUBMIT} {APPLICATION_PATH} --mode optimize --target all",
+    execution_timeout=timedelta(hours=4),
     dag=dag,
 )
 
 end = make_end_flag_task("end", DAG_ID, "ops", dag)
 
-start >> maintain_fact >> [maintain_mart, maintain_dim] >> end
+start >> maintain >> end

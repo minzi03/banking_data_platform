@@ -909,7 +909,7 @@ SELECT snapshot_id, made_current_at FROM bronze."core_customer_cdc$history" ORDE
   then trigger `cdc_consolidation_pipeline`. The run reads all of Bronze CDC; the MERGE
   never overwrites newer state with an older event, so replay is idempotent.
   `DELETE FROM lakehouse.meta.cdc_watermark WHERE table_name = 'dim_customer_current'` (Spark SQL).
-- **Watermark snapshot expired** by `ops_maintenance_weekly_dag`: handled automatically —
+- **Watermark snapshot expired** after manual cleanup or an external retention policy:
   the run logs a WARNING and falls back to a full read.
 - **Stop streaming**: trigger `cdc_streaming_stop_all` (SIGTERM to the `cdc_*` drivers only;
   it no longer touches the Spark worker). Restart with `cdc_streaming_pipeline`; queries

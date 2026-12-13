@@ -93,3 +93,17 @@ groups:
         annotations:
           summary: CDC dead-letter rows are increasing
           description: CDC DLQ received new invalid events in the last 15 minutes.
+      - alert: IcebergInventoryStale
+        expr: iceberg_inventory_up == 0 or time() - iceberg_inventory_timestamp_seconds > 691200
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Iceberg inventory missing or older than eight days
+      - alert: IcebergSmallFileBacklog
+        expr: iceberg_candidates >= 100
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.layer }}.{{ $labels.table }} has {{ $value }} small files sharing partitions'

@@ -323,9 +323,7 @@ SELECT * FROM iceberg.gold."mart_customer_360$snapshots" ORDER BY committed_at D
 
 Đọc lại trạng thái trước khi ghi đè bằng `VERSION AS OF <snapshot_id>`, rồi ghi lại partition từ nguồn.
 
-> ⚠️ **Cửa sổ khôi phục là 7 ngày.** `expire_snapshots` trong `code_etl/shared/ops/iceberg_maintenance.py` chạy với `retain_days=7, min_snapshots=3`, được `ops_maintenance_weekly_dag` gọi lúc **03:00 Chủ nhật** (`0 3 * * 0`).
->
-> Nghĩa là: snapshot cũ hơn 7 ngày sẽ bị xoá ở lần dọn kế tiếp, nhưng `min_snapshots=3` bảo đảm luôn còn ít nhất 3 snapshot gần nhất dù chúng bao lâu. Sự cố phát hiện trong vòng 7 ngày thì chắc chắn khôi phục được; muộn hơn thì phải kiểm tra `$snapshots` xem còn không.
+> Kiểm tra bảng metadata `snapshots` trước khi khôi phục. DAG Chủ nhật 03:00 chỉ tối ưu file và manifest. Lệnh dọn snapshot thủ công yêu cầu tên bảng, giữ tối thiểu 7 ngày và 3 snapshot gần nhất nếu có. Chính sách bên ngoài và việc tạo lại bảng có thể làm thay đổi lịch sử. Xem [hướng dẫn bảo trì](../evidence/benchmarks/iceberg-trino-23m.md).
 
 ### Xác minh đã khỏi
 

@@ -85,12 +85,11 @@ class TestTableLists:
         assert len(DIM_TABLES) > 0
 
     def test_no_duplicates_across_groups(self):
-        """Tables should not appear in multiple groups (overlap is OK but flagged)."""
-        # This is informational — some overlap is expected
+        """Tables should not appear in multiple groups."""
         all_tables = FACT_TABLES + MART_TABLES + DIM_TABLES
         unique = set(all_tables)
         # Just verify we have the expected total count
-        assert len(unique) > 0
+        assert len(unique) == len(all_tables)
 
 
 class TestRunMaintenance:
@@ -156,11 +155,11 @@ class TestParseArguments:
     """Tests for CLI argument parsing."""
 
     def test_default_args(self):
-        """Should have default target=all and mode=full."""
+        """Should have default target=all and non-destructive mode=optimize."""
         with patch("sys.argv", ["iceberg_maintenance.py"]):
             args = parse_arguments()
             assert args.target == "all"
-            assert args.mode == "full"
+            assert args.mode == "optimize"
 
     def test_target_choices(self):
         """Should accept valid target choices."""
@@ -172,6 +171,138 @@ class TestParseArguments:
     def test_mode_choices(self):
         """Should accept valid mode choices."""
         for mode in ["full", "expire_only"]:
-            with patch("sys.argv", ["iceberg_maintenance.py", "--mode", mode]):
+            with patch(
+                "sys.argv", ["iceberg_maintenance.py", "--mode", mode, "--table", "lakehouse.silver.dim_branch"]
+            ):
                 args = parse_arguments()
                 assert args.mode == mode
+
+
+def test_partition_candidates_and_manifest_policy():
+    rows = [
+        {"table": "lakehouse.silver.fact_card_txn", "candidates": 0, "manifests": 6},
+        {"table": "lakehouse.serving.aml_monitoring_current", "candidates": 3, "manifests": 1},
+        {"table": "lakehouse.bronze.core_account_cdc_replay", "candidates": 3, "manifests": 10},
+    ]
+    spark = MagicMock()
+    with patch.object(_imod, "rewrite_data_files") as data, patch.object(_imod, "rewrite_manifests") as manifests:
+        _imod.optimize(spark, rows)
+    data.assert_called_once_with(spark, rows[1]["table"])
+    manifests.assert_called_once_with(spark, rows[0]["table"])
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--mode", "expire_only"],
+        ["--mode", "full", "--table", "lakehouse.bronze.core_transaction_cdc"],
+        ["--mode", "orphans", "--table", "lakehouse.serving.foo"],
+        ["--delete-orphans"],
+        ["--mode", "full", "--table", "lakehouse.silver.dim_product", "--delete-orphans"],
+    ],
+)
+def test_cleanup_is_explicit(args):
+    with patch("sys.argv", ["job", *args]), pytest.raises(SystemExit):
+        parse_arguments()
+
+
+def test_retention_and_catalog_scope():
+    spark = MagicMock()
+    t = "lakehouse.silver.dim_product"
+    _imod.remove_orphan_files(spark, t)
+    sql = spark.sql.call_args.args[0]
+    assert "dry_run => true" in sql and "'silver.dim_product'" in sql and "+00:00" in sql
+    with pytest.raises(ValueError):
+        _imod.expire_snapshots(spark, t, retain_days=1)
+    with pytest.raises(ValueError):
+        _imod.remove_orphan_files(spark, t, older_than_days=1)
+    with pytest.raises(ValueError):
+        _imod.rewrite_manifests(spark, t + "';")
+
+
+def test_benchmark_queries_and_units():
+    from scripts.benchmark.trino_iceberg import planning_ms, workload
+
+    assert planning_ms("Planning: 3.4ms, Execution: 3s") == 3.4
+    assert planning_ms("Planning: 1.5s") == 1500
+    assert len(workload("2026-12-11")) == 9
+    assert "cob_dt = DATE '2026-12-11'" in workload("2026-12-11")["day"]
+    with pytest.raises(ValueError):
+        workload("bad date")
+
+
+def test_inventory_exposition(tmp_path):
+    import json
+    from runpy import run_path
+
+    metrics = run_path(str(PROJECT_ROOT / "docker/monitoring/exporters/freshness_exporter.py"))["inventory_metrics"]
+    path = tmp_path / "inventory.json"
+    assert metrics(path) == "iceberg_inventory_up 0\n"
+    row = dict.fromkeys(
+        [
+            "data_files",
+            "small_files",
+            "candidates",
+            "delete_files",
+            "manifests",
+            "snapshots",
+            "bytes",
+            "partitions",
+            "max_files_per_partition",
+            "max_partition_bytes",
+        ],
+        1,
+    )
+    row["table"] = "lakehouse.silver.fact_txn_account"
+    path.write_text(json.dumps({"time": 12, "tables": [row]}))
+    assert 'iceberg_small_files{layer="silver",table="fact_txn_account"} 1' in metrics(path)
+
+
+def test_parallel_risk_layout_is_stable():
+    spark = MagicMock()
+    row = {"table": _imod.RISK_TABLE, "bytes": 77_000_000, "data_files": 1, "manifests": 2, "candidates": 0}
+    with (
+        patch.object(_imod, "rewrite_data_files") as compact,
+        patch.object(_imod, "sort_for_trino") as sort,
+        patch.object(_imod, "rewrite_manifests") as repack,
+    ):
+        _imod.optimize(spark, [dict(row, data_files=5, candidates=5)])
+        sort.assert_not_called()
+        _imod.optimize(spark, [row], risk_lookup=True)
+        _imod.optimize(
+            spark, [dict(row, bytes=280_126_200, data_files=22, candidates=22, manifests=1)], risk_lookup=True
+        )
+    sort.assert_called_once_with(spark, _imod.RISK_TABLE)
+    repack.assert_called_once_with(spark, _imod.RISK_TABLE)
+    compact.assert_not_called()
+
+
+def test_time_travel_pair_rejects_result_drift():
+    from scripts.benchmark.trino_iceberg import compare, pin_snapshot, workload
+
+    sql = workload("2026-12-11")["day"]
+    pinned = pin_snapshot(sql, {"lakehouse.silver.fact_txn_account": 123})
+    assert "FROM silver.fact_txn_account FOR VERSION AS OF 123 WHERE cob_dt =" in pinned
+    with pytest.raises(ValueError):
+        pin_snapshot(sql, {"lakehouse.silver.fact_txn_account": None})
+    row = {"name": "day", "iteration": 1, "rows": 15, "sha256": "a"}
+    with pytest.raises(ValueError):
+        compare([row], [dict(row, sha256="b")])
+
+
+def test_online_sorted_once_and_other_small_tables_use_binpack():
+    row = {
+        "table": "lakehouse.bronze.online_transaction_cdc",
+        "bytes": 150_000_000,
+        "data_files": 102,
+        "candidates": 102,
+        "manifests": 3,
+    }
+    spark = MagicMock()
+    with patch.object(_imod, "sort_for_trino") as sort, patch.object(_imod, "rewrite_data_files") as compact:
+        _imod.optimize(spark, [row])
+        _imod.optimize(spark, [dict(row, data_files=13, candidates=13)])
+        sort.assert_called_once_with(spark, row["table"])
+        compact.assert_not_called()
+        _imod.optimize(spark, [dict(row, bytes=500_000)])
+        compact.assert_called_once_with(spark, row["table"])

@@ -1854,7 +1854,7 @@ A portfolio project is judged on whether it behaves like production, not on whet
 | [Daily serving sync](docs/evidence/benchmarks/serving-incremental-23m.md) (Iceberg → PostgreSQL) · [Seven-day recovery benchmark](docs/evidence/benchmarks/recovery-week-23m.md) | Snapshot diff with PostgreSQL 15 COPY and MERGE, atomic per table | `code_etl/serving/sync_postgres.py`, ADR-0019 |
 | PII masking | Merchant/customer name & phone masked before Gold; daily DAG | `airflow/dags/ops/ops_pii_masking_daily_dag.py` |
 | Lineage & catalogue | OpenMetadata lineage + glossary; evidence manifest | `openmetadata/`, `code_etl/shared/ops/lineage_tracker.py` |
-| Iceberg maintenance | Weekly `compact` + `expire_snapshots` + `remove_orphan_files` | `airflow/dags/ops/ops_maintenance_weekly_dag.py` |
+| Iceberg maintenance | Weekly compaction and manifest rewrite, explicit cleanup via [runbook](docs/evidence/benchmarks/iceberg-trino-23m.md) | `airflow/dags/ops/ops_maintenance_weekly_dag.py` |
 | Failure isolation | Dead Letter Queue for malformed CDC events | README §Dead Letter Queue, ADR-0010 |
 | Observability | Freshness exporter + Prometheus + Grafana + Alertmanager | `docker/monitoring/`, README §Observability |
 | CI/CD | Lint, unit tests, security scan, Trino integration test | `.github/workflows/`, `scripts/lint.sh` |
