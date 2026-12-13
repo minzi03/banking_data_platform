@@ -11,7 +11,7 @@ DAG này đồng bộ các bảng serving từ Iceberg sang PostgreSQL bằng CO
 from datetime import date, timedelta
 
 import pendulum
-from cob_dt import COB_DT, cob_dt_from_context
+from cob_dt import COB_DT, cob_dt_from_context, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
 from pipeline_run_audit import PipelineRun, insert_run
 
@@ -52,7 +52,7 @@ def audit_run(status: str, **context) -> None:
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
-    "start_date": pendulum.datetime(2025, 1, 1, tz="Asia/Ho_Chi_Minh"),
+    "start_date": daily_start_date(),
     "retries": 0,
     "retry_delay": timedelta(minutes=5),
     "email_on_failure": False,

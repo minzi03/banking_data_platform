@@ -20,9 +20,19 @@ Vì sao không dùng `{{ ds }}`:
 
 from __future__ import annotations
 
+import os
 from datetime import date
 
 BUSINESS_TIMEZONE = "Asia/Ho_Chi_Minh"
+
+
+def daily_start_date():
+    """First allowed daily data interval after a source cutover (local midnight)."""
+    import pendulum
+
+    first = date.fromisoformat(os.environ.get("BANKING_FIRST_COB_DT") or "2025-01-01")
+    return pendulum.datetime(first.year, first.month, first.day, tz=BUSINESS_TIMEZONE)
+
 
 # Template Jinja, render lúc task chạy (không truy cập DB lúc parse DAG).
 COB_DT = (

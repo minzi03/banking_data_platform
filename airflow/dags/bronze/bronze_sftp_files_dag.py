@@ -10,8 +10,7 @@ Sensor và Spark cùng sử dụng kết nối sftp_settlement và file của ng
 
 from datetime import timedelta
 
-import pendulum
-from cob_dt import COB_DT
+from cob_dt import COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task
 
 from airflow import DAG
@@ -26,7 +25,7 @@ SFTP_CONN_ID = "sftp_settlement"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
-    "start_date": pendulum.datetime(2025, 1, 1, tz="Asia/Ho_Chi_Minh"),
+    "start_date": daily_start_date(),
     "retries": 2,
     "retry_delay": timedelta(seconds=45),
     "retry_exponential_backoff": True,

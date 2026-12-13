@@ -7,9 +7,8 @@ Uses BashOperator + docker exec to run spark-submit on spark-worker.
 from datetime import timedelta
 from pathlib import Path
 
-import pendulum
 import yaml
-from cob_dt import BACKFILL_FROM_ARG, COB_DT
+from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task
 from jdbc_conn_utils import jdbc_jinja_args
 
@@ -26,7 +25,7 @@ CONN_ID = "postgres-card-crm"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
-    "start_date": pendulum.datetime(2025, 1, 1, tz="Asia/Ho_Chi_Minh"),
+    "start_date": daily_start_date(),
     "retries": 2,
     "retry_delay": timedelta(seconds=45),
     "retry_exponential_backoff": True,

@@ -887,6 +887,8 @@ consolidation_watermark:
 
 ## Failure Recovery
 
+[Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
+
 Processing order:
 
 ```text

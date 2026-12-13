@@ -12,9 +12,8 @@ Luồng thực thi:
 from datetime import timedelta
 from pathlib import Path
 
-import pendulum
 import yaml
-from cob_dt import BACKFILL_FROM_ARG, COB_DT
+from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
 
 from airflow import DAG
@@ -33,7 +32,7 @@ LOCAL_SILVER = Path(__file__).resolve().parents[3] / "code_etl" / "silver"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
-    "start_date": pendulum.datetime(2025, 1, 1, tz="Asia/Ho_Chi_Minh"),
+    "start_date": daily_start_date(),
     "retries": 2,
     "retry_delay": timedelta(minutes=5),
     "email_on_failure": True,

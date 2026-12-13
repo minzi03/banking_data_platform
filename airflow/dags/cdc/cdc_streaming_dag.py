@@ -38,6 +38,13 @@ def load_cdc_configs():
 # Load configs at DAG parse time
 CDC_CONFIGS = load_cdc_configs()
 
+# A stopped or restarting managed container still owns these checkpoints.
+# Do not let a manual trigger race it, even if the DAG was unpaused.
+CHECK_UNMANAGED = (
+    'managed=$(/usr/bin/docker ps -aq --filter "name=^/banking-cdc-runtime$") || exit 1; '
+    'if [ -n "$managed" ]; then echo "Use the cdc-runtime Compose service instead"; exit 1; fi; '
+)
+
 
 with DAG(
     dag_id="cdc_streaming_pipeline",
@@ -82,7 +89,7 @@ with DAG(
             # actually retains the submit process. `docker exec -d` returns
             # success even when spark-submit exits immediately, which used to
             # mark all six tasks successful while Spark had zero active apps.
-            f"/usr/bin/docker exec -d banking-spark-worker-1 "
+            CHECK_UNMANAGED + f"/usr/bin/docker exec -d banking-spark-worker-1 "
             f"/opt/spark/bin/spark-submit "
             f"--master spark://spark-master:7077 "
             f"--deploy-mode client "
@@ -145,7 +152,7 @@ with DAG(
     stop_all = BashOperator(
         task_id="stop_all_streaming",
         bash_command=(
-            "/usr/bin/docker exec banking-spark-worker-1 "
+            CHECK_UNMANAGED + "/usr/bin/docker exec banking-spark-worker-1 "
             "pkill -TERM -f 'org.apache.spark.deploy.SparkSubmit.*--name cdc_'; "
             "rc=$?; "
             'if [ "$rc" -eq 0 ]; then echo "SIGTERM sent to CDC streaming drivers"; '

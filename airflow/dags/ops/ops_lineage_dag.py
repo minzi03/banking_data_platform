@@ -6,8 +6,7 @@ Không emit sang OpenMetadata.
 
 from datetime import timedelta
 
-import pendulum
-from cob_dt import COB_DT
+from cob_dt import COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
 
 from airflow import DAG
@@ -19,7 +18,7 @@ POSTGRES_ETL_CONN_ID = "postgres-etl"
 
 DEFAULT_ARGS = {
     "owner": "data-engineering",
-    "start_date": pendulum.datetime(2025, 1, 1, tz="Asia/Ho_Chi_Minh"),
+    "start_date": daily_start_date(),
     "retries": 0,
     "retry_delay": timedelta(minutes=5),
     "email_on_failure": False,

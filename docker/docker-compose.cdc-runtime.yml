@@ -1,0 +1,40 @@
+# Opt in only after a successful seven-topic bootstrap. See docs/CDC_RUNTIME.md.
+services:
+  cdc-runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    container_name: banking-cdc-runtime
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    user: root
+    working_dir: /opt/project
+    command: ["python3", "scripts/cdc_runtime.py"]
+    environment:
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ..:/opt/project:ro
+      - ./spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - cdc-progress:/var/run/cdc-progress
+    networks: [lakehouse_net]
+    mem_limit: 3200m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      iceberg-rest:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "scripts/cdc_runtime.py", "--health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 3

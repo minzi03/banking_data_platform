@@ -120,6 +120,7 @@ services:
   # ===========================================================================
 
   postgres:
+    restart: unless-stopped
     image: postgres:15-alpine
     container_name: banking-postgres
     hostname: postgres
@@ -174,6 +175,7 @@ services:
   # ===========================================================================
 
   minio:
+    restart: unless-stopped
     # Mirror trên GHCR của đúng image quay.io/minio/minio cùng tag. Từ ~2026-09-24
     # quay.io/minio không còn công khai (API 401, manifest biến mất) và tag này
     # không có trên Docker Hub — CI không pull được nữa. Image được đẩy từ bản
@@ -227,12 +229,13 @@ services:
   # ===========================================================================
 
   iceberg-rest:
+    restart: unless-stopped
     image: tabulario/iceberg-rest:1.6.0
     container_name: banking-iceberg-rest
     hostname: iceberg-rest
     env_file: .env
     environment:
-      CATALOG_WAREHOUSE: s3a://${MINIO_BUCKET}/lakehouse
+      CATALOG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-s3a://${MINIO_BUCKET}/lakehouse}
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
       CATALOG_S3_ENDPOINT: http://minio:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
@@ -268,6 +271,7 @@ services:
   # ===========================================================================
 
   spark-master:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile.spark
@@ -305,6 +309,7 @@ services:
       - lakehouse_net
 
   spark-worker-1:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile.spark
@@ -389,9 +394,13 @@ services:
   # ===========================================================================
 
   zookeeper:
+    restart: unless-stopped
     image: confluentinc/cp-zookeeper:7.6.0
     container_name: banking-zookeeper
     hostname: zookeeper
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log:/var/lib/zookeeper/log
     profiles: ["streaming", "all"]
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -411,9 +420,12 @@ services:
       - lakehouse_net
 
   kafka:
+    restart: unless-stopped
     image: confluentinc/cp-kafka:7.6.0
     container_name: banking-kafka
     hostname: kafka
+    volumes:
+      - kafka-data:/var/lib/kafka/data
     profiles: ["streaming", "all"]
     depends_on:
       zookeeper:
@@ -441,6 +453,7 @@ services:
       - lakehouse_net
 
   debezium:
+    restart: unless-stopped
     image: debezium/connect:2.6
     container_name: banking-debezium
     hostname: debezium
@@ -499,6 +512,7 @@ services:
   # ===========================================================================
 
   trino:
+    restart: unless-stopped
     image: trinodb/trino:443
     container_name: banking-trino
     profiles: ["serving", "analytics", "apps", "observability", "all"]
@@ -612,6 +626,7 @@ services:
         condition: service_healthy
 
   airflow-webserver:
+    restart: unless-stopped
     <<: *airflow-common
     container_name: banking-airflow-webserver
     profiles: ["orchestration", "all"]
@@ -632,6 +647,7 @@ services:
       - lakehouse_net
 
   airflow-scheduler:
+    restart: unless-stopped
     <<: *airflow-common
     container_name: banking-airflow-scheduler
     profiles: ["orchestration", "all"]
@@ -816,6 +832,7 @@ services:
 
   # ── dbt (Semantic Layer) ──────────────────────────────────────────────────
   dbt:
+    restart: unless-stopped
     build:
       context: ../dbt
       dockerfile: Dockerfile
@@ -1088,6 +1105,7 @@ services:
       - lakehouse_net
 
   cdc-exporter:
+    restart: unless-stopped
     build:
       context: ./monitoring/exporters
       dockerfile: Dockerfile.cdc
@@ -1109,6 +1127,7 @@ services:
       - lakehouse_net
 
   freshness-exporter:
+    restart: unless-stopped
     build:
       context: ./monitoring/exporters
       dockerfile: Dockerfile
@@ -1145,6 +1164,9 @@ services:
 # VOLUMES
 # =============================================================================
 volumes:
+  kafka-data:
+  zookeeper-data:
+  zookeeper-log:
   postgres-data:
   minio-data:
   spark-data:
