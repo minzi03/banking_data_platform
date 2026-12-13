@@ -107,3 +107,17 @@ groups:
           severity: warning
         annotations:
           summary: '{{ $labels.layer }}.{{ $labels.table }} has {{ $value }} small files sharing partitions'
+      - alert: EndToEndReconciliationFailed
+        expr: bank_reconciliation_failures > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Reconciliation failed for {{ $labels.stage }} / {{ $labels.dataset }}'
+      - alert: EndToEndReconciliationMissing
+        expr: absent(bank_reconciliation_report_up) or bank_reconciliation_report_up == 0 or time() - bank_reconciliation_timestamp_seconds > 108000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: No valid reconciliation report in the last 30 hours

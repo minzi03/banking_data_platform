@@ -1,0 +1,62 @@
+# UTC source timestamps become ICT business dates. Amounts are compared per key.
+transactions:
+  account:
+    source: core_banking.txn_account
+    bronze: core_txn_account
+    silver: fact_txn_account
+    key: txn_id
+    event: txn_date
+    amount: txn_amount
+    columns: [account_id, customer_id, txn_type, debit_credit, channel, balance_after]
+    control: debit_credit
+    dimensions: [customer, account]
+  card:
+    source: card_crm.card_txn
+    bronze: core_card_txn
+    silver: fact_card_txn
+    key: txn_id
+    event: txn_date
+    amount: txn_amount
+    columns: [card_id, customer_id, txn_type, currency, status, channel]
+    control: txn_type
+    dimensions: [customer, card]
+  online:
+    source: digital_banking.online_transaction
+    bronze: core_online_transaction
+    silver: fact_online_transaction
+    cdc: fact_online_transaction_current
+    key: transaction_id
+    event: transaction_date
+    amount: amount
+    columns: [account_id, customer_id, currency, status, payment_channel, merchant_id, refund_flag, channel]
+    control: refund_flag
+    dimensions: [customer, account, device, location]
+history:
+  customer: customer_id
+  account: account_id
+  branch: branch_code
+  merchant: merchant_id
+  store: store_id
+  product: product_code
+current:
+  customer: [customer_id, customer_segment, kyc_status]
+  account: [account_id, customer_id, product_code, currency, balance, status]
+gold_slices:
+  mart_customer_360_current: mart_customer_360
+  rfm_segment_current: rfm_segment
+  churn_prediction_current: churn_prediction
+  customer_balance_summary_current: customer_balance_summary
+  customer_card_summary_current: customer_card_summary
+  customer_loan_summary_current: customer_loan_summary
+  customer_product_summary_current: customer_product_summary
+  customer_transaction_summary_current: customer_transaction_summary
+  cross_sell_segment_current: cross_sell_segment
+  campaign_target_current: campaign_target
+  merchant_360_current: mart_merchant_360
+  merchant_daily_summary_current: mart_merchant_daily_summary
+  merchant_ranking_current: mart_merchant_ranking
+  region_monthly_summary_current: mart_region_monthly_summary
+  loan_portfolio_risk_current: loan_portfolio_risk
+  fraud_risk_txn_current: fraud_risk_txn
+  aml_monitoring_current: aml_monitoring
+  loan_delinquency_current: loan_delinquency

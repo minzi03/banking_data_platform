@@ -1,0 +1,995 @@
+{
+  "day": "2026-12-18",
+  "time": 1797148472.070789,
+  "seconds": 514.583,
+  "failed": 0,
+  "checks": [
+    {
+      "stage": "transactions",
+      "name": "account",
+      "scope": "2026-12-11",
+      "seconds": 88.724,
+      "counts": {
+        "keys": 12000000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 12000000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 12000000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 12000000,
+        "missing_silver": 0,
+        "duplicate_silver": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "account",
+      "scope": "2026-12-11",
+      "seconds": 15.318,
+      "counts": {
+        "keys": 2,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "transactions",
+      "name": "card",
+      "scope": "2026-12-11",
+      "seconds": 39.44,
+      "counts": {
+        "keys": 6000000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 6000000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 6000000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 6000000,
+        "missing_silver": 0,
+        "duplicate_silver": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "card",
+      "scope": "2026-12-11",
+      "seconds": 11.36,
+      "counts": {
+        "keys": 4,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "transactions",
+      "name": "online",
+      "scope": "2026-12-11",
+      "seconds": 42.331,
+      "counts": {
+        "keys": 5000000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 5000000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 5000000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 5000000,
+        "missing_silver": 0,
+        "duplicate_silver": 0,
+        "rows_cdc": 5000000,
+        "missing_cdc": 0,
+        "duplicate_cdc": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "online",
+      "scope": "2026-12-11",
+      "seconds": 7.52,
+      "counts": {
+        "keys": 2,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "gold",
+      "name": "customer_transaction_summary",
+      "scope": "2026-12-11",
+      "seconds": 2.876,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_recomputed": 10000,
+        "missing_recomputed": 0,
+        "duplicate_recomputed": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "transactions",
+      "name": "account",
+      "scope": "2026-12-18",
+      "seconds": 3.5,
+      "counts": {
+        "keys": 84000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 84000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 84000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 84000,
+        "missing_silver": 0,
+        "duplicate_silver": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "account",
+      "scope": "2026-12-18",
+      "seconds": 1.998,
+      "counts": {
+        "keys": 2,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "transactions",
+      "name": "card",
+      "scope": "2026-12-18",
+      "seconds": 2.417,
+      "counts": {
+        "keys": 42000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 42000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 42000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 42000,
+        "missing_silver": 0,
+        "duplicate_silver": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "card",
+      "scope": "2026-12-18",
+      "seconds": 1.347,
+      "counts": {
+        "keys": 4,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "transactions",
+      "name": "online",
+      "scope": "2026-12-18",
+      "seconds": 3.772,
+      "counts": {
+        "keys": 35000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 35000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_bronze": 35000,
+        "missing_bronze": 0,
+        "duplicate_bronze": 0,
+        "rows_silver": 35000,
+        "missing_silver": 0,
+        "duplicate_silver": 0,
+        "rows_cdc": 35000,
+        "missing_cdc": 0,
+        "duplicate_cdc": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "money",
+      "name": "online",
+      "scope": "2026-12-18",
+      "seconds": 1.317,
+      "counts": {
+        "keys": 2,
+        "bronze_difference": 0,
+        "silver_difference": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "gold",
+      "name": "customer_transaction_summary",
+      "scope": "2026-12-18",
+      "seconds": 2.395,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_recomputed": 10000,
+        "missing_recomputed": 0,
+        "duplicate_recomputed": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "rows_dbt": 10000,
+        "missing_dbt": 0,
+        "duplicate_dbt": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "customer",
+      "scope": "2026-12-18",
+      "seconds": 1.695,
+      "counts": {
+        "keys": 10000,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "account",
+      "scope": "2026-12-18",
+      "seconds": 1.21,
+      "counts": {
+        "keys": 30000,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "branch",
+      "scope": "2026-12-18",
+      "seconds": 1.532,
+      "counts": {
+        "keys": 100,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "merchant",
+      "scope": "2026-12-18",
+      "seconds": 1.181,
+      "counts": {
+        "keys": 2000,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "store",
+      "scope": "2026-12-18",
+      "seconds": 1.01,
+      "counts": {
+        "keys": 2686,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "scd",
+      "name": "product",
+      "scope": "2026-12-18",
+      "seconds": 0.939,
+      "counts": {
+        "keys": 13,
+        "invalid": 0,
+        "overlap": 0,
+        "multiple_current": 0,
+        "missing_current": 0,
+        "unexpected_current": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "cdc",
+      "name": "customer",
+      "scope": "2026-12-18",
+      "seconds": 0.672,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 10000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_batch": 10000,
+        "missing_batch": 0,
+        "duplicate_batch": 0,
+        "rows_cdc": 10000,
+        "missing_cdc": 0,
+        "duplicate_cdc": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "cdc",
+      "name": "account",
+      "scope": "2026-12-18",
+      "seconds": 1.088,
+      "counts": {
+        "keys": 30000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_source": 30000,
+        "missing_source": 0,
+        "duplicate_source": 0,
+        "rows_batch": 30000,
+        "missing_batch": 0,
+        "duplicate_batch": 0,
+        "rows_cdc": 30000,
+        "missing_cdc": 0,
+        "duplicate_cdc": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "mart_customer_360_current",
+      "scope": "2026-12-18",
+      "seconds": 1.864,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "rfm_segment_current",
+      "scope": "2026-12-18",
+      "seconds": 0.949,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "churn_prediction_current",
+      "scope": "2026-12-18",
+      "seconds": 1.022,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "customer_balance_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.009,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "customer_card_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.159,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "customer_loan_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.478,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "customer_product_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.015,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "customer_transaction_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.184,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "cross_sell_segment_current",
+      "scope": "2026-12-18",
+      "seconds": 0.831,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "campaign_target_current",
+      "scope": "2026-12-18",
+      "seconds": 1.056,
+      "counts": {
+        "keys": 10000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 10000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 10000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 10000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_360_current",
+      "scope": "2026-12-18",
+      "seconds": 0.961,
+      "counts": {
+        "keys": 2000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 2000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 2000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 2000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_daily_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 1.443,
+      "counts": {
+        "keys": 2674,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 2674,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 2674,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 2674,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_ranking_current",
+      "scope": "2026-12-18",
+      "seconds": 1.141,
+      "counts": {
+        "keys": 29982,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 29982,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 29982,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 29982,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_payment_notification_current",
+      "scope": "2026-12-18",
+      "seconds": 0.63,
+      "counts": {
+        "keys": 1275,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 1275,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 1275,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_revenue_per_minute_current",
+      "scope": "2026-12-18",
+      "seconds": 0.676,
+      "counts": {
+        "keys": 2196,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 2196,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 2196,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "merchant_peak_hours_current",
+      "scope": "2026-12-18",
+      "seconds": 0.58,
+      "counts": {
+        "keys": 1599,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 1599,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 1599,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "region_monthly_summary_current",
+      "scope": "2026-12-18",
+      "seconds": 0.869,
+      "counts": {
+        "keys": 150,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 150,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 150,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 150,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "loan_portfolio_risk_current",
+      "scope": "2026-12-18",
+      "seconds": 0.936,
+      "counts": {
+        "keys": 400,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 400,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 400,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 400,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "fraud_risk_txn_current",
+      "scope": "2026-12-18",
+      "seconds": 122.418,
+      "counts": {
+        "keys": 12084000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 12084000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 12084000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 12084000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "aml_monitoring_current",
+      "scope": "2026-12-18",
+      "seconds": 138.651,
+      "counts": {
+        "keys": 12084000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 12084000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 12084000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 12084000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    },
+    {
+      "stage": "serving",
+      "name": "loan_delinquency_current",
+      "scope": "2026-12-18",
+      "seconds": 1.064,
+      "counts": {
+        "keys": 5000,
+        "nulls": 0,
+        "orphans": 0,
+        "payload": 0,
+        "amount_errors": 0,
+        "rows_iceberg": 5000,
+        "missing_iceberg": 0,
+        "duplicate_iceberg": 0,
+        "rows_postgres": 5000,
+        "missing_postgres": 0,
+        "duplicate_postgres": 0,
+        "rows_gold": 5000,
+        "missing_gold": 0,
+        "duplicate_gold": 0,
+        "wrong_day": 0
+      },
+      "errors": []
+    }
+  ],
+  "faults": {
+    "clean": [],
+    "missing": [
+      "missing_silver"
+    ],
+    "duplicate": [
+      "duplicate_silver"
+    ],
+    "same_row_count": [
+      "duplicate_silver",
+      "missing_silver"
+    ],
+    "offsetting_amounts": [
+      "amount_errors"
+    ],
+    "null_amount": [
+      "nulls"
+    ],
+    "wrong_direction": [
+      "payload"
+    ],
+    "wrong_day": [
+      "payload"
+    ],
+    "wrong_scd_reference": [
+      "orphans"
+    ],
+    "overlap": [
+      "multiple_current",
+      "overlap"
+    ],
+    "cdc_lag": [
+      "missing_cdc"
+    ],
+    "cdc_recovered": [],
+    "gold_clean": [],
+    "gold_kpi": [
+      "amount_errors",
+      "payload"
+    ],
+    "postgres_clean": [],
+    "postgres_kpi": [
+      "amount_errors",
+      "payload"
+    ]
+  },
+  "contracts": [
+    {
+      "day": "2026-12-11",
+      "layer": "bronze",
+      "checked": 1,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-11",
+      "layer": "silver",
+      "checked": 13,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-11",
+      "layer": "gold",
+      "checked": 11,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-18",
+      "layer": "bronze",
+      "checked": 1,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-18",
+      "layer": "silver",
+      "checked": 13,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-18",
+      "layer": "gold",
+      "checked": 11,
+      "failed": 0,
+      "warnings": 0
+    },
+    {
+      "day": "2026-12-18",
+      "layer": "serving",
+      "checked": 9,
+      "failed": 0,
+      "warnings": 0
+    }
+  ]
+}

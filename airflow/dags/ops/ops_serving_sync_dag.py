@@ -133,7 +133,32 @@ sync_serving = BashOperator(
 )
 
 # ---------------------------------------------------------------------------
+# CDC readiness is a separate dependency from publication. A successful COPY
+# alone must not mark the end-of-day reconciliation as successful.
+wait_cdc = SqlSensor(
+    task_id="wait_cdc_for_reconciliation",
+    conn_id=POSTGRES_ETL_CONN_ID,
+    sql=upstream_success_sql("cdc_consolidation_pipeline", COB_DT),
+    poke_interval=120,
+    timeout=7200,
+    mode="reschedule",
+    dag=dag,
+)
+
+reconcile_published = BashOperator(
+    task_id="reconcile_published_data",
+    bash_command=(
+        f"{SPARK_SUBMIT} --conf spark.sql.shuffle.partitions=96 "
+        "--conf spark.sql.adaptive.coalescePartitions.enabled=false "
+        "--conf spark.sql.defaultCatalog=spark_catalog "
+        '/opt/project/code_etl/shared/ops/e2e_reconciliation.py --cob_dt "$REPORT_DAY"'
+    ),
+    env={"REPORT_DAY": COB_DT},
+    append_env=True,
+    execution_timeout=timedelta(hours=3),
+    dag=dag,
+)
+
 # Task Flow
-# ---------------------------------------------------------------------------
-wait_serving >> audit_started >> start >> sync_serving >> end >> audit_completed
-sync_serving >> audit_failed
+wait_serving >> audit_started >> start >> sync_serving >> wait_cdc >> reconcile_published >> end >> audit_completed
+[sync_serving, wait_cdc, reconcile_published] >> audit_failed

@@ -1,0 +1,109 @@
+"""Reconciliation contracts, including executable Spark fault fixtures."""
+
+import importlib.util
+import json
+import re
+import runpy
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+MODULE = ROOT / "code_etl/shared/ops/e2e_reconciliation.py"
+
+
+@pytest.fixture
+def controls():
+    spec = importlib.util.spec_from_file_location("controls", MODULE)
+    mod = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {"pyspark": MagicMock(), "pyspark.sql": MagicMock()}):
+        spec.loader.exec_module(mod)
+    return mod
+
+
+def test_config_matches_dbt_and_sync(controls):
+    config = yaml.safe_load(controls.CONFIG.read_text(encoding="utf8"))
+    assert len(config["transactions"]) == 3
+    assert len(config["history"]) == 6
+    assert len(config["current"]) == 2
+    tasks = list(controls.checks(None, config, "2025-10-10", "2026-12-18", "2026-12-11"))
+    assert len(tasks) == 43
+    assert tasks[0][3].args[1]["source"] == "core_banking.txn_account"
+    assert tasks[7][3].args[-2:] == ("2026-12-12", "2026-12-18")
+    slices = {}
+    for stage, name, _, _ in tasks:
+        if stage == "serving":
+            sql = (ROOT / f"dbt/models/serving/{name}.sql").read_text(encoding="utf8")
+            match = re.search(r"source\('gold', '([a-z_0-9]+)'\)", sql)
+            if match:
+                slices[name] = match[1]
+    assert config["gold_slices"] == slices
+    assert len(slices) == 18
+
+
+def test_missing_results_cannot_pass(controls, tmp_path):
+    with pytest.raises(ValueError):
+        controls.run([], "2026-12-18", tmp_path / "report.json")
+    with pytest.raises(ValueError):
+        controls.failures({})
+    assert controls.failures({"keys": 0}) == ["keys"]
+    assert not controls.failures({"keys": 1, "rows_pg": 1, "totals": [["VND", "C", 1, "1.00"]]})
+    assert controls.failures({"keys": 2, "rows_pg": 2, "duplicate_pg": 1, "missing_pg": 1}) == [
+        "duplicate_pg",
+        "missing_pg",
+    ]
+
+
+def test_report_fails_closed_and_metrics_do_not_leak_values(controls, tmp_path):
+    path = tmp_path / "reconciliation.json"
+    emit = runpy.run_path(str(ROOT / "docker/monitoring/exporters/freshness_exporter.py"))["reconciliation_metrics"]
+    assert emit(path) == "bank_reconciliation_report_up 0\n"
+    tasks = [
+        ("money", "account", "2026-12-11", lambda: {"keys": 1, "totals": [["VND", "C", 1, "9876543.00"]]}),
+        ("money", "account", "2026-12-18", lambda: {"keys": 3, "silver_difference": 1}),
+        ("gold", "kpi", "2026-12-18", MagicMock(side_effect=RuntimeError("private details"))),
+    ]
+    assert controls.run(tasks, "2026-12-18", path) == 1
+    assert "private details" not in path.read_text()
+    assert json.loads(path.read_text())["failed"] == 2
+    metrics = emit(path)
+    assert "9876543.00" not in metrics
+    assert 'bank_reconciliation_keys{stage="money",dataset="account"} 4' in metrics
+    assert 'bank_reconciliation_failures{stage="money",dataset="account"} 1' in metrics
+    assert controls.run(tasks[:1], "2026-12-11", path) == 0
+    assert "bank_reconciliation_failed_checks 0" in emit(path)
+
+
+def test_sync_has_reconciliation_gate():
+    text = (ROOT / "airflow/dags/ops/ops_serving_sync_dag.py").read_text(encoding="utf8")
+    assert "sync_serving >> wait_cdc >> reconcile_published >> end" in text
+    assert 'upstream_success_sql("cdc_consolidation_pipeline", COB_DT)' in text
+    assert "reconcile_published] >> audit_failed" in text
+
+
+@pytest.mark.integration
+def test_spark_detects_compensating_amounts_missing_keys_and_overlap():
+    session = pytest.importorskip("pyspark.sql").SparkSession
+    from code_etl.shared.ops.e2e_reconciliation import compare, failures, history
+
+    spark = session.builder.master("local[2]").config("spark.sql.shuffle.partitions", "2").getOrCreate()
+    try:
+        source = spark.sql("SELECT * FROM VALUES (1,10,'A'),(2,20,'B') t(id,amount,kind)")
+
+        def detect(df):
+            return set(failures(compare({"source": source, "target": df}, ["id"], ["kind"], "amount")))
+
+        assert not detect(source)
+        assert detect(spark.sql("SELECT * FROM VALUES (1,11,'A'),(2,19,'B') t(id,amount,kind)")) == {"amount_errors"}
+        assert detect(source.where("id=1").union(source.where("id=1"))) == {"duplicate_target", "missing_target"}
+        hist = spark.sql("""SELECT * FROM VALUES
+            (1,date '2026-01-01',date '2026-01-31',0),
+            (1,date '2026-01-10',date '2026-01-11',0),
+            (1,date '2026-01-31',date '9999-12-31',1)
+            t(id,effective_from,effective_to,is_current)""")
+        assert history(hist, "id")["overlap"] == 2
+    finally:
+        spark.stop()

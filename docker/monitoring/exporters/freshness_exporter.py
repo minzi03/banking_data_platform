@@ -230,13 +230,43 @@ def inventory_metrics(path="/var/run/iceberg/inventory.json"):
         return "iceberg_inventory_up 0\n"
 
 
+def reconciliation_metrics(path="/var/run/iceberg/reconciliation.json"):
+    """Only numeric outcomes and configured names. Never expose key values or amounts."""
+    try:
+        with open(path, encoding="utf8") as src:
+            report = json.load(src)
+        lines = [
+            f"bank_reconciliation_timestamp_seconds {float(report['time'])}",
+            f"bank_reconciliation_duration_seconds {float(report['seconds'])}",
+            f"bank_reconciliation_failed_checks {int(report['failed'])}",
+        ]
+        if not report["checks"]:
+            raise ValueError("Empty reconciliation")
+        latest = {}
+        for row in report["checks"]:
+            stage, name = row["stage"], row["name"]
+            if not all(item.replace("_", "").isalnum() for item in (stage, name)):
+                raise ValueError("Invalid label")
+            key = (stage, name)
+            state = latest.setdefault(key, [0, 0, 0])
+            state[0] += int(bool(row["errors"]))
+            state[1] += int(row["counts"].get("keys", 0))
+            state[2] += float(row["seconds"])
+        for (stage, name), values in latest.items():
+            for metric, v in zip(("failures", "keys", "check_seconds"), values, strict=True):
+                lines.append(f'bank_reconciliation_{metric}{{stage="{stage}",dataset="{name}"}} {v}')
+        return "\n".join(["bank_reconciliation_report_up 1", *lines]) + "\n"
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return "bank_reconciliation_report_up 0\n"
+
+
 class MetricsHandler(http.server.BaseHTTPRequestHandler):
     """HTTP handler for /metrics endpoint."""
 
     def do_GET(self):
         if self.path == "/metrics":
             data = get_freshness_data()
-            output = format_prometheus_metrics(data) + inventory_metrics()
+            output = format_prometheus_metrics(data) + inventory_metrics() + reconciliation_metrics()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4")
             self.end_headers()
