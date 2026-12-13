@@ -79,6 +79,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.
 
+[Airflow E2E, đối soát gia tăng và phục hồi trên 23 triệu giao dịch](docs/evidence/benchmarks/airflow-incremental-reconciliation-23m.md).
+
 [Benchmark 7 luồng và hướng dẫn khôi phục checkpoint](docs/evidence/benchmarks/cdc-runtime.md) · Đã đo 2 giờ 47 phút, dừng trước mốc 24 giờ.
 
 DAG chính có 7 luồng và 3 bảng current. Cấu hình E2E riêng nâng tổng số lên 8 và 4. Online và QR dùng watermark 10 phút và SHA-256 của payload để loại bản phát lại giống hệt, giữ các thay đổi khác nhau cùng mã giao dịch. Khi nâng cấp, khóa cũ còn trong checkpoint có thể khiến một bản phát lại lọt qua.

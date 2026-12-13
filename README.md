@@ -1214,6 +1214,8 @@ rather than waiting for the batch cycle.
 
 After the PostgreSQL mirror sync, Airflow checks the latest CDC completion flag and runs [end-to-end reconciliation](docs/evidence/benchmarks/reconciliation-23m.md). A mismatch blocks the success flag. This post-publication check does not undo the sync.
 
+[Airflow E2E, incremental checks and recovery on 23M transactions](docs/evidence/benchmarks/airflow-incremental-reconciliation-23m.md).
+
 A dashboard is only trustworthy if the streaming number and the batch number agree. The
 platform treats that equality as a **gate**, not a report.
 

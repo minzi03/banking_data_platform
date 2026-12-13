@@ -149,9 +149,10 @@ reconcile_published = BashOperator(
     task_id="reconcile_published_data",
     bash_command=(
         f"{SPARK_SUBMIT} --conf spark.sql.shuffle.partitions=96 "
-        "--conf spark.sql.adaptive.coalescePartitions.enabled=false "
+        "--conf spark.sql.adaptive.coalescePartitions.enabled=true "
         "--conf spark.sql.defaultCatalog=spark_catalog "
-        '/opt/project/code_etl/shared/ops/e2e_reconciliation.py --cob_dt "$REPORT_DAY"'
+        '/opt/project/code_etl/shared/ops/e2e_reconciliation.py --cob_dt "$REPORT_DAY" '
+        "{{ '' if dag_run and dag_run.conf.get('full_reconciliation') is true else '--incremental' }}"
     ),
     env={"REPORT_DAY": COB_DT},
     append_env=True,

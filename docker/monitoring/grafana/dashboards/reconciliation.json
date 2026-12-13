@@ -6,7 +6,7 @@
     "reconciliation"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
   "time": {
     "from": "now-7d",
@@ -185,7 +185,7 @@
     },
     {
       "id": 6,
-      "title": "Serving keys by table",
+      "title": "Serving keys checked this run",
       "type": "timeseries",
       "gridPos": {
         "w": 12,
@@ -266,6 +266,40 @@
           "refId": "A",
           "expr": "bank_reconciliation_report_up",
           "legendFormat": "Available"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Previously verified snapshot reused",
+      "type": "timeseries",
+      "gridPos": {
+        "w": 24,
+        "h": 7,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "bank_reconciliation_snapshot_reused{stage=\"serving\",dataset=~\"aml_monitoring_current|fraud_risk_txn_current\"}",
+          "legendFormat": "{{dataset}}"
         }
       ],
       "fieldConfig": {

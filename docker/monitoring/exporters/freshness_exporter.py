@@ -248,12 +248,13 @@ def reconciliation_metrics(path="/var/run/iceberg/reconciliation.json"):
             if not all(item.replace("_", "").isalnum() for item in (stage, name)):
                 raise ValueError("Invalid label")
             key = (stage, name)
-            state = latest.setdefault(key, [0, 0, 0])
+            state = latest.setdefault(key, [0, 0, 0, 0])
             state[0] += int(bool(row["errors"]))
             state[1] += int(row["counts"].get("keys", 0))
             state[2] += float(row["seconds"])
+            state[3] += int(row["counts"].get("verified_snapshot", 0))
         for (stage, name), values in latest.items():
-            for metric, v in zip(("failures", "keys", "check_seconds"), values, strict=True):
+            for metric, v in zip(("failures", "keys", "check_seconds", "snapshot_reused"), values, strict=True):
                 lines.append(f'bank_reconciliation_{metric}{{stage="{stage}",dataset="{name}"}} {v}')
         return "\n".join(["bank_reconciliation_report_up 1", *lines]) + "\n"
     except (OSError, KeyError, TypeError, ValueError, AttributeError):

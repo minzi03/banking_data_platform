@@ -70,6 +70,7 @@ def test_report_fails_closed_and_metrics_do_not_leak_values(controls, tmp_path):
     assert "private details" not in path.read_text()
     assert json.loads(path.read_text())["failed"] == 2
     metrics = emit(path)
+    assert 'bank_reconciliation_snapshot_reused{stage="money",dataset="account"} 0' in metrics
     assert "9876543.00" not in metrics
     assert 'bank_reconciliation_keys{stage="money",dataset="account"} 4' in metrics
     assert 'bank_reconciliation_failures{stage="money",dataset="account"} 1' in metrics
@@ -82,6 +83,54 @@ def test_sync_has_reconciliation_gate():
     assert "sync_serving >> wait_cdc >> reconcile_published >> end" in text
     assert 'upstream_success_sql("cdc_consolidation_pipeline", COB_DT)' in text
     assert "reconcile_published] >> audit_failed" in text
+
+
+@pytest.mark.parametrize(
+    "previous,force,expected",
+    [("same", False, [1, 8]), ("old", False, None), (None, False, None), ("same", True, None)],
+)
+def test_journal_scope(controls, monkeypatch, previous, force, expected):
+    monkeypatch.setenv("POSTGRES_USER", "test")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test")
+    spark = MagicMock()
+    conn = spark.sparkContext._jvm.java.sql.DriverManager.getConnection.return_value
+    stmt = conn.createStatement.return_value
+    stmt.executeUpdate.return_value = 1
+    monkeypatch.setattr(controls, "read_journal", lambda *_: (42, previous, [1, 8], "schema"))
+    monkeypatch.setattr(controls, "snapshot_proof", lambda *_: "same")
+    compare = MagicMock(return_value={"keys": 2})
+    monkeypatch.setattr(controls, "mirror", compare)
+    args = (spark, {"name": "aml_monitoring_current"}, "2026-12-18", "aml_monitoring", force)
+    assert controls.journaled_mirror(*args) == {"keys": 2}
+    assert compare.call_args.args[-1] == expected
+    assert "revision = 42" in stmt.executeUpdate.call_args.args[0]
+    stmt.executeUpdate.reset_mock()
+    compare.return_value = {"keys": 2, "payload": 1}
+    assert controls.journaled_mirror(*args)["payload"] == 1
+    stmt.executeUpdate.assert_not_called()
+    compare.return_value = {"keys": 2}
+    stmt.executeUpdate.return_value = 0
+    with pytest.raises(RuntimeError, match="PostgreSQL changed"):
+        controls.journaled_mirror(*args)
+    stmt.executeUpdate.reset_mock()
+    monkeypatch.setattr(controls, "snapshot_proof", MagicMock(side_effect=["same", "new"]))
+    with pytest.raises(RuntimeError, match="Iceberg changed"):
+        controls.journaled_mirror(*args)
+    stmt.executeUpdate.assert_not_called()
+    assert conn.close.call_count == 4
+
+
+def test_incremental_never_skips_unverified_empty_results(controls):
+    assert controls.failures({"keys": 0, "verified_snapshot": 1}) == []
+    assert controls.failures({"keys": 0, "verified_snapshot": 1, "missing_postgres": 1}) == ["missing_postgres"]
+    assert controls.failures({"keys": 0}) == ["keys"]
+    cfg = yaml.safe_load(controls.CONFIG.read_text())
+    tasks = list(controls.checks(None, cfg, "2026-12-18", "2026-12-18", incremental=True))
+    assert {name for _, name, _, task in tasks if task.func == controls.journaled_mirror} == {
+        "fraud_risk_txn_current",
+        "aml_monitoring_current",
+    }
+    assert len(tasks) == 36
 
 
 @pytest.mark.integration
@@ -99,6 +148,17 @@ def test_spark_detects_compensating_amounts_missing_keys_and_overlap():
         assert not detect(source)
         assert detect(spark.sql("SELECT * FROM VALUES (1,11,'A'),(2,19,'B') t(id,amount,kind)")) == {"amount_errors"}
         assert detect(source.where("id=1").union(source.where("id=1"))) == {"duplicate_target", "missing_target"}
+        mixed = spark.sql("SELECT id, amount, cast(id AS BIGINT) kind FROM values (1, 10) t(id,amount)")
+        assert not failures(
+            compare({"a": mixed, "b": mixed.selectExpr("id", "cast(kind AS INT) kind")}, ["id"], ["kind"])
+        )
+        left = spark.sql("SELECT 1 id, cast(NULL AS STRING) a, 'x' b")
+        right = spark.sql("SELECT 1 id, 'x' a, cast(NULL AS STRING) b")
+        assert failures(compare({"a": left, "b": right}, ["id"], ["a", "b"])) == ["payload"]
+        dated = spark.sql("SELECT 1 id, date '2026-12-17' cob_dt")
+        assert failures(compare({"a": dated, "b": dated}, ["id"], ["cob_dt"], expected_day="2026-12-18")) == [
+            "wrong_day"
+        ]
         hist = spark.sql("""SELECT * FROM VALUES
             (1,date '2026-01-01',date '2026-01-31',0),
             (1,date '2026-01-10',date '2026-01-11',0),

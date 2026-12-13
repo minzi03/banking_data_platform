@@ -1,0 +1,771 @@
+{
+  "cob_dt": "2026-12-18",
+  "airflow": [
+    {
+      "run": "manual__ready18",
+      "dag": "bronze_card_crm_dag",
+      "state": "success",
+      "seconds": 59,
+      "success": 5,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "bronze_digital_banking_dag",
+      "state": "success",
+      "seconds": 124,
+      "success": 9,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "bronze_sftp_files_dag",
+      "state": "success",
+      "seconds": 95,
+      "success": 4,
+      "skipped": 0
+    },
+    {
+      "run": "manual__readycatch",
+      "dag": "cdc_consolidation_pipeline",
+      "state": "success",
+      "seconds": 81,
+      "success": 5,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "gold_all_dag",
+      "state": "success",
+      "seconds": 764,
+      "success": 24,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_eod_reconciliation_dag",
+      "state": "success",
+      "seconds": 85,
+      "success": 10,
+      "skipped": 1
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "dbt_serving_publish",
+      "state": "success",
+      "seconds": 132,
+      "success": 9,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_data_quality_dag",
+      "state": "success",
+      "seconds": 58,
+      "success": 9,
+      "skipped": 1
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_lineage_dag",
+      "state": "success",
+      "seconds": 32,
+      "success": 5,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_schema_drift_dag",
+      "state": "success",
+      "seconds": 36,
+      "success": 2,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_pii_masking_daily_dag",
+      "state": "success",
+      "seconds": 59,
+      "success": 6,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "dbt_data_quality",
+      "state": "success",
+      "seconds": 78,
+      "success": 6,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_serving_sync_dag",
+      "state": "success",
+      "seconds": 441,
+      "success": 8,
+      "skipped": 1
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_contract_validation_dag",
+      "state": "success",
+      "seconds": 108,
+      "success": 11,
+      "skipped": 1
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "bronze_core_banking_dag",
+      "state": "success",
+      "seconds": 27,
+      "success": 15,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "cdc_consolidation_pipeline",
+      "state": "success",
+      "seconds": 21,
+      "success": 5,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "silver_all_dag",
+      "state": "success",
+      "seconds": 27,
+      "success": 23,
+      "skipped": 0
+    },
+    {
+      "run": "manual__ready18",
+      "dag": "ops_quarantine_dag",
+      "state": "success",
+      "seconds": 27,
+      "success": 6,
+      "skipped": 0
+    },
+    {
+      "run": "manual__readyrepair",
+      "dag": "ops_contract_validation_dag",
+      "state": "success",
+      "seconds": 77,
+      "success": 11,
+      "skipped": 1
+    },
+    {
+      "run": "manual__readyrepair",
+      "dag": "ops_eod_reconciliation_dag",
+      "state": "success",
+      "seconds": 119,
+      "success": 10,
+      "skipped": 1
+    },
+    {
+      "run": "manual__readyreplay",
+      "dag": "ops_serving_sync_dag",
+      "state": "success",
+      "seconds": 91,
+      "success": 8,
+      "skipped": 1
+    },
+    {
+      "run": "manual__readyrecovered",
+      "dag": "ops_serving_sync_dag",
+      "state": "success",
+      "seconds": 67,
+      "success": 8,
+      "skipped": 1
+    },
+    {
+      "run": "manual__readyclean",
+      "dag": "ops_serving_sync_dag",
+      "state": "success",
+      "seconds": 67,
+      "success": 8,
+      "skipped": 1
+    }
+  ],
+  "cdc": {
+    "lag_before": {
+      "postgresql.banking.card_crm.card": 12132,
+      "postgresql.banking.card_crm.card_txn": 12134,
+      "postgresql.banking.core_banking.account": 12132,
+      "postgresql.banking.core_banking.customer": 12132,
+      "postgresql.banking.core_banking.txn_account": 12134,
+      "postgresql.banking.digital_banking.online_transaction": 12134,
+      "qr.payment.events": 9099
+    },
+    "lag_after": {
+      "postgresql.banking.card_crm.card": 0,
+      "postgresql.banking.card_crm.card_txn": 0,
+      "postgresql.banking.core_banking.account": 0,
+      "postgresql.banking.core_banking.customer": 0,
+      "postgresql.banking.core_banking.txn_account": 0,
+      "postgresql.banking.digital_banking.online_transaction": 0,
+      "qr.payment.events": 0
+    },
+    "lag_restart": {
+      "postgresql.banking.card_crm.card": 0,
+      "postgresql.banking.card_crm.card_txn": 0,
+      "postgresql.banking.core_banking.account": 0,
+      "postgresql.banking.core_banking.customer": 0,
+      "postgresql.banking.core_banking.txn_account": 0,
+      "postgresql.banking.digital_banking.online_transaction": 0,
+      "qr.payment.events": 0
+    },
+    "wall_seconds": [
+      32,
+      13
+    ]
+  },
+  "cold": {
+    "seconds": 263.452,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 3,
+        "keys": 23000,
+        "seconds": 34.432
+      },
+      "money": {
+        "controls": 3,
+        "keys": 8,
+        "seconds": 9.571
+      },
+      "gold": {
+        "controls": 1,
+        "keys": 10000,
+        "seconds": 5.792
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 14.379
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 4.636
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 24313276,
+        "seconds": 194.637
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 83.622,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "wrong_day": 0
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 75.602,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "wrong_day": 0
+        }
+      }
+    ]
+  },
+  "replay_before_aqe": {
+    "seconds": 60.345,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 3,
+        "keys": 23000,
+        "seconds": 21.274
+      },
+      "money": {
+        "controls": 3,
+        "keys": 8,
+        "seconds": 5.688
+      },
+      "gold": {
+        "controls": 1,
+        "keys": 10000,
+        "seconds": 4.558
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 8.361
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.544
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 145276,
+        "seconds": 18.918
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 0.143,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 0.11,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      }
+    ]
+  },
+  "injected": {
+    "seconds": 43.443,
+    "failed": 1,
+    "groups": {
+      "transactions": {
+        "controls": 3,
+        "keys": 23000,
+        "seconds": 15.326
+      },
+      "money": {
+        "controls": 3,
+        "keys": 8,
+        "seconds": 5.019
+      },
+      "gold": {
+        "controls": 1,
+        "keys": 10000,
+        "seconds": 2.157
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 4.472
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.205
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 145277,
+        "seconds": 15.263,
+        "failed": {
+          "aml_monitoring_current": [
+            "payload"
+          ]
+        }
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 0.142,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 2.526,
+        "counts": {
+          "keys": 1,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 1,
+          "amount_errors": 0,
+          "wrong_day": 0,
+          "rows_iceberg": 1,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 1,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 1,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "verified_snapshot": 1,
+          "rows_requested": 1
+        }
+      }
+    ]
+  },
+  "recovered": {
+    "seconds": 44.983,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 3,
+        "keys": 23000,
+        "seconds": 16.624
+      },
+      "money": {
+        "controls": 3,
+        "keys": 8,
+        "seconds": 4.449
+      },
+      "gold": {
+        "controls": 1,
+        "keys": 10000,
+        "seconds": 2.518
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 4.455
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.173
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 145277,
+        "seconds": 15.761
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 0.143,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 2.629,
+        "counts": {
+          "keys": 1,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "wrong_day": 0,
+          "rows_iceberg": 1,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 1,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 1,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "verified_snapshot": 1,
+          "rows_requested": 1
+        }
+      }
+    ]
+  },
+  "history_before": {
+    "seconds": 514.583,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 6,
+        "keys": 23161000,
+        "seconds": 180.184
+      },
+      "money": {
+        "controls": 6,
+        "keys": 16,
+        "seconds": 38.86
+      },
+      "gold": {
+        "controls": 2,
+        "keys": 20000,
+        "seconds": 5.271
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 7.567
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.76
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 24313276,
+        "seconds": 280.936
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 122.418,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "wrong_day": 0
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 138.651,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0,
+          "wrong_day": 0
+        }
+      }
+    ]
+  },
+  "history_after": {
+    "seconds": 353.17,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 6,
+        "keys": 23161000,
+        "seconds": 156.203
+      },
+      "money": {
+        "controls": 6,
+        "keys": 16,
+        "seconds": 38.833
+      },
+      "gold": {
+        "controls": 2,
+        "keys": 20000,
+        "seconds": 5.764
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 7.512
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.802
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 24313276,
+        "seconds": 143.053
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 58.508,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "wrong_day": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 67.058,
+        "counts": {
+          "keys": 12084000,
+          "nulls": 0,
+          "orphans": 0,
+          "payload": 0,
+          "amount_errors": 0,
+          "wrong_day": 0,
+          "rows_iceberg": 12084000,
+          "missing_iceberg": 0,
+          "duplicate_iceberg": 0,
+          "rows_postgres": 12084000,
+          "missing_postgres": 0,
+          "duplicate_postgres": 0,
+          "rows_gold": 12084000,
+          "missing_gold": 0,
+          "duplicate_gold": 0
+        }
+      }
+    ]
+  },
+  "contracts": {
+    "bronze": 1,
+    "silver": 13,
+    "gold": 11,
+    "serving": 9,
+    "failed": 0
+  },
+  "eod": {
+    "merchant": 4935,
+    "settlement": 1337,
+    "streaming": 7
+  },
+  "task_seconds": [
+    {
+      "run": "manual__ready18",
+      "task": "sync_serving_to_postgres",
+      "seconds": 90.15
+    },
+    {
+      "run": "manual__ready18",
+      "task": "reconcile_published_data",
+      "seconds": 268.777
+    },
+    {
+      "run": "manual__readyreplay",
+      "task": "sync_serving_to_postgres",
+      "seconds": 12.953
+    },
+    {
+      "run": "manual__readyreplay",
+      "task": "reconcile_published_data",
+      "seconds": 67.432
+    },
+    {
+      "run": "manual__readyrecovered",
+      "task": "sync_serving_to_postgres",
+      "seconds": 10.617
+    },
+    {
+      "run": "manual__readyrecovered",
+      "task": "reconcile_published_data",
+      "seconds": 49.036
+    },
+    {
+      "run": "manual__readyclean",
+      "task": "sync_serving_to_postgres",
+      "seconds": 10.579
+    },
+    {
+      "run": "manual__readyclean",
+      "task": "reconcile_published_data",
+      "seconds": 49.943
+    }
+  ],
+  "clean": {
+    "seconds": 45.894,
+    "failed": 0,
+    "groups": {
+      "transactions": {
+        "controls": 3,
+        "keys": 23000,
+        "seconds": 16.962
+      },
+      "money": {
+        "controls": 3,
+        "keys": 8,
+        "seconds": 4.87
+      },
+      "gold": {
+        "controls": 1,
+        "keys": 10000,
+        "seconds": 2.747
+      },
+      "scd": {
+        "controls": 6,
+        "keys": 44799,
+        "seconds": 5.513
+      },
+      "cdc": {
+        "controls": 2,
+        "keys": 40000,
+        "seconds": 1.537
+      },
+      "serving": {
+        "controls": 21,
+        "keys": 145276,
+        "seconds": 14.263
+      }
+    },
+    "tracked": [
+      {
+        "name": "fraud_risk_txn_current",
+        "seconds": 0.167,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      },
+      {
+        "name": "aml_monitoring_current",
+        "seconds": 0.126,
+        "counts": {
+          "keys": 0,
+          "verified_snapshot": 1
+        }
+      }
+    ]
+  },
+  "history_wall_seconds": [
+    519,
+    357
+  ]
+}

@@ -1,4 +1,4 @@
-"""Read-only controls over a stable, published ICT business date."""
+"""Controls over a stable, published ICT business date."""
 
 import argparse
 import json
@@ -23,27 +23,52 @@ def ident(name):
     return name
 
 
-def jdbc(spark, query):
-    return (
+JDBC_URL = "jdbc:postgresql://postgres:5432/banking_db"
+
+
+def jdbc(spark, query, partition=None):
+    reader = (
         spark.read.format("jdbc")
-        .option("url", "jdbc:postgresql://postgres:5432/banking_db")
+        .option("url", JDBC_URL)
         .option("user", os.environ["POSTGRES_USER"])
         .option("password", os.environ["POSTGRES_PASSWORD"])
         .option("driver", "org.postgresql.Driver")
         .option("fetchsize", "10000")
         .option("dbtable", f"({query}) controls")
-        .load()
     )
+    if partition:
+        key, lo, hi = partition
+        if hi > lo:
+            reader = (
+                reader.option("partitionColumn", key)
+                .option("lowerBound", lo)
+                .option("upperBound", hi)
+                .option("numPartitions", 3)
+            )
+    return reader.load()
 
 
-def compare(frames, keys, columns, amount=None):
+def compare(frames, keys, columns, amount=None, *, expected_day=None):
     """Group all sides together. Missing keys cannot cancel duplicates or compensating errors."""
+
+    # Equal values may have different Spark encodings (e.g. INT vs BIGINT
+    # for recomputed Gold counts). Use the original canonical representation then.
+    typed = len({tuple(df.schema[c].dataType for c in columns) for df in frames.values()}) == 1
 
     def project(name, df):
         money = F.col(amount).cast("decimal(38,2)") if amount else F.lit(0)
         invalid = reduce(lambda a, b: a | b, [F.col(k).isNull() for k in keys] + [money.isNull()])
-        signature = F.xxhash64(F.to_json(F.struct(*columns), {"ignoreNullFields": "false"}))
+        # Spark skips nulls when hashing. Include their positions as part of the signature.
+        nulls = F.xxhash64(*[F.col(c).isNull() for c in columns])
+        signature = (
+            F.xxhash64(nulls, *columns)
+            if typed
+            else F.xxhash64(F.to_json(F.struct(*columns), {"ignoreNullFields": "false"}))
+        )
         orphan = F.col("_orphan") if "_orphan" in df.columns else F.lit(False)
+        wrong_day = (
+            F.lit(False) if expected_day is None else ~F.col("cob_dt").eqNullSafe(F.lit(expected_day).cast("date"))
+        )
         return df.select(
             *keys,
             F.lit(name).alias("_side"),
@@ -51,6 +76,7 @@ def compare(frames, keys, columns, amount=None):
             money.alias("_money"),
             invalid.cast("int").alias("_invalid"),
             orphan.cast("int").alias("_bad_fk"),
+            wrong_day.cast("int").alias("_wrong_day"),
         )
 
     union = reduce(lambda a, b: a.unionByName(b), [project(n, df) for n, df in frames.items()])
@@ -62,6 +88,7 @@ def compare(frames, keys, columns, amount=None):
         F.max("_money").alias("high"),
         F.max("_invalid").alias("invalid"),
         F.max("_bad_fk").alias("bad_fk"),
+        F.max("_wrong_day").alias("bad_day"),
     )
     measures = [
         F.count("*").alias("keys"),
@@ -70,6 +97,8 @@ def compare(frames, keys, columns, amount=None):
         F.count_if(F.col("lo") != F.col("hi")).alias("payload"),
         F.count_if(F.col("low") != F.col("high")).alias("amount_errors"),
     ]
+    if expected_day is not None:
+        measures.append(F.max("bad_day").alias("wrong_day"))
     for name in frames:
         measures.extend(
             [
@@ -88,7 +117,8 @@ def failures(result):
     return [
         k
         for k, v in result.items()
-        if not (k.startswith("rows_") or k == "totals") and ((k == "keys" and not v) or (k != "keys" and v))
+        if not (k.startswith("rows_") or k in ("verified_snapshot", "totals"))
+        and ((k == "keys" and not v and not result.get("verified_snapshot")) or (k != "keys" and v))
     ]
 
 
@@ -226,11 +256,100 @@ def summary(spark, day, published):
     return compare(frames, ["customer_id"], expected.columns[1:], "total_txn_amount_30d")
 
 
-def mirror(spark, spec, day, gold_table=None):
+TRACKED = {"aml_monitoring_current", "fraud_risk_txn_current"}
+
+
+def snapshot_proof(spark, name, gold_table, day, pg_identity):
+    """Include both Iceberg table identities, not just the publication date."""
+    from hashlib import sha256
+
+    parts = ["v1", name, gold_table, day, pg_identity]
+    util = spark.sparkContext._jvm.org.apache.iceberg.spark.Spark3Util
+    for table in ("serving." + name, "gold." + gold_table):
+        path = "lakehouse." + table
+        spark.catalog.refreshTable(path)
+        ice = util.loadIcebergTable(spark._jsparkSession, path)
+        ice.refresh()
+        parts.extend([path, ice.location(), str(ice.currentSnapshot().snapshotId()), str(ice.schema())])
+    return sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def read_journal(stmt, table):
+    rs = stmt.executeQuery("SELECT to_regclass('serving._reconciliation')")
+    rs.next()
+    if rs.getString(1) is None:
+        return None
+    rs = stmt.executeQuery(f"""
+        SELECT revision, CASE WHEN verified_at > now() - interval '7 days' THEN proof END,
+               array_to_string(dirty, ','),
+               json_build_array(target::oid, pg_relation_filenode(target),
+                   (SELECT json_agg(ROW(attname, atttypid, atttypmod) ORDER BY attnum)
+                      FROM pg_attribute WHERE attrelid=target AND attnum>0 AND NOT attisdropped),
+                   (SELECT json_agg(ROW(oid, xmin::text) ORDER BY oid)
+                      FROM pg_trigger WHERE tgrelid=target AND NOT tgisinternal))::text
+          FROM serving._reconciliation
+         WHERE target = '{table}'::regclass AND 4 = (
+               SELECT count(*) FROM pg_trigger WHERE tgrelid = target AND tgenabled = 'A'
+                 AND tgfoid = to_regprocedure('serving.record_reconciliation_change()')
+                 AND tgname IN ('reconcile_insert','reconcile_update','reconcile_delete','reconcile_truncate'))
+    """)
+    if not rs.next():
+        raise RuntimeError("Missing or disabled reconciliation triggers. Reinstall the journal.")
+    return rs.getLong(1), rs.getString(2), sorted({int(x) for x in rs.getString(3).split(",") if x}), rs.getString(4)
+
+
+def journaled_mirror(spark, spec, day, gold_table, force):
+    """Compare only PG changes against an unchanged pair of already checked snapshots."""
+    name = ident(spec["name"])
+    table = "serving." + name
+    conn = spark.sparkContext._jvm.java.sql.DriverManager.getConnection(
+        JDBC_URL, os.environ["POSTGRES_USER"], os.environ["POSTGRES_PASSWORD"]
+    )
+    try:
+        stmt = conn.createStatement()
+        journal = read_journal(stmt, table)
+        if journal is None:
+            return mirror(spark, spec, day, gold_table)
+        revision, previous, dirty, pg_identity = journal
+        proof = snapshot_proof(spark, name, ident(gold_table), day, pg_identity)
+        reuse = not force and proof == previous
+        counts = mirror(spark, spec, day, gold_table, dirty if reuse else None)
+        if failures(counts):
+            return counts
+        if read_journal(stmt, table) != journal:
+            raise RuntimeError("PostgreSQL changed during reconciliation")
+        if snapshot_proof(spark, name, gold_table, day, pg_identity) != proof:
+            raise RuntimeError("Iceberg changed during reconciliation")
+        # A concurrent writer advances the revision in its own transaction.
+        # Never clear keys observed after the start of this comparison.
+        updated = stmt.executeUpdate(f"""
+            UPDATE serving._reconciliation SET revision = revision + 1, proof = '{proof}',
+                   dirty = '{{}}', verified_at = {"verified_at" if reuse else "clock_timestamp()"}
+             WHERE target = '{table}'::regclass AND revision = {int(revision)}
+        """)
+        if updated != 1:
+            raise RuntimeError("PostgreSQL changed during reconciliation")
+        return counts
+    finally:
+        conn.close()
+
+
+def mirror(spark, spec, day, gold_table=None, dirty=None):
     table = "serving." + ident(spec["name"])
     ice = spark.table("lakehouse." + table)
     keys = spec["key"]
-    pg = jdbc(spark, "SELECT * FROM " + table)
+    query = "SELECT * FROM " + table
+    bounds = None
+    if dirty is not None:
+        if not dirty:
+            return {"keys": 0, "verified_snapshot": 1}
+        query += " WHERE txn_id IN (" + ",".join(str(int(i)) for i in dirty) + ")"
+        ice = ice.where(F.col("txn_id").isin(dirty))
+    elif spec["name"] in TRACKED:
+        lo, hi = jdbc(spark, "SELECT min(txn_id), max(txn_id) FROM " + table).first()
+        if lo is not None:
+            bounds = ("txn_id", lo, hi)
+    pg = jdbc(spark, query, bounds)
     if set(pg.columns) != set(ice.columns):
         raise ValueError(f"Column mismatch for {table}")
     pg = pg.select(*[F.col(f.name).cast(f.dataType).alias(f.name) for f in ice.schema.fields])
@@ -238,12 +357,15 @@ def mirror(spark, spec, day, gold_table=None):
     sides = {"iceberg": ice, "postgres": pg}
     if gold_table:
         gold = spark.table("lakehouse.gold." + ident(gold_table)).where(f"cob_dt=date '{day}'")
+        if dirty is not None:
+            gold = gold.where(F.col("txn_id").isin(dirty))
         if set(gold.columns) != set(ice.columns):
             raise ValueError(f"Gold schema mismatch for {table}")
         sides["gold"] = gold.select(*[F.col(f.name).cast(f.dataType).alias(f.name) for f in ice.schema.fields])
-    result = compare(sides, keys, columns)
-    if "cob_dt" in ice.columns:
-        result["wrong_day"] = ice.where(~F.col("cob_dt").eqNullSafe(F.lit(day).cast("date"))).limit(1).count()
+    result = compare(sides, keys, columns, expected_day=day if "cob_dt" in ice.columns else None)
+    if dirty is not None:
+        result["verified_snapshot"] = 1
+        result["rows_requested"] = len(dirty)
     return result
 
 
@@ -257,7 +379,7 @@ def history_status(spark, dim, key, day):
     return state
 
 
-def checks(spark, config, start, end, baseline=None):
+def checks(spark, config, start, end, baseline=None, incremental=False):
     from datetime import timedelta
 
     periods = [(start, end)]
@@ -279,7 +401,11 @@ def checks(spark, config, start, end, baseline=None):
     if not slices or set(slices) - {spec["name"] for spec in specs}:
         raise ValueError("Invalid Gold mapping")
     for spec in specs:
-        yield "serving", spec["name"], end, partial(mirror, spark, spec, end, slices.get(spec["name"]))
+        name = spec["name"]
+        task = partial(mirror, spark, spec, end, slices.get(name))
+        if incremental and name in TRACKED and spec["key"] == ["txn_id"] and name in slices:
+            task = partial(journaled_mirror, spark, spec, end, slices[name], baseline is not None or start != end)
+        yield "serving", name, end, task
 
 
 def publish(path, report):
@@ -333,6 +459,11 @@ def main():
     parser.add_argument("--from-date", type=date.fromisoformat)
     parser.add_argument("--baseline", type=date.fromisoformat)
     parser.add_argument("--output", type=Path, default=Path("/var/run/iceberg/reconciliation.json"))
+    parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Use optional PostgreSQL change journal for verified same-day mirrors",
+    )
     args = parser.parse_args()
     first = args.from_date or args.cob_dt
     if first > args.cob_dt or (args.baseline and not first <= args.baseline < args.cob_dt):
@@ -346,7 +477,14 @@ def main():
     spark.sparkContext.setLogLevel("WARN")
     try:
         day = args.cob_dt.isoformat()
-        tasks = checks(spark, config, first.isoformat(), day, args.baseline.isoformat() if args.baseline else None)
+        tasks = checks(
+            spark,
+            config,
+            first.isoformat(),
+            day,
+            args.baseline.isoformat() if args.baseline else None,
+            args.incremental,
+        )
         return run(list(tasks), day, args.output)
     finally:
         spark.stop()
