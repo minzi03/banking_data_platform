@@ -188,3 +188,34 @@ class TestProductBranchAreScd2:
         config = yaml.safe_load((PROJECT_ROOT / "code_etl" / "silver" / "dims" / f"{dim}.yml").read_text("utf-8"))
         scd_type2.validate_config(config)
         assert config["scd"]["close_missing_keys"] is True
+
+
+@pytest.mark.parametrize("fact", ["txn_account", "card_txn", "online_transaction"])
+def test_reprocessing_a_window_keeps_the_original_dimension_versions(spark, fact):
+    import re
+
+    import yaml
+
+    path = PROJECT_ROOT / "code_etl" / "silver" / "facts" / f"fact_{fact}.yml"
+    sql = yaml.safe_load(path.read_text(encoding="utf-8"))["sql"]
+    sql = sql.replace("{{ cob_dt }}", "2026-01-03").replace("{{ from_dt }}", "2026-01-01")
+    # The first fact predates the initial dimension snapshot. Day 3 has a
+    # changed customer/account, and must not rewrite either earlier fact.
+    fields = sorted(set(re.findall(r"\bt\.(\w+)", sql)) - {"cob_dt"})
+    spark.sql(
+        "SELECT "
+        + ", ".join(f"1 AS {col}" for col in fields)
+        + ", cob_dt FROM VALUES (DATE '2026-01-01'), (DATE '2026-01-02'), (DATE '2026-01-03') AS days(cob_dt)"
+    ).createOrReplaceTempView("window_txns")
+    sql = sql.replace(f"lakehouse.bronze.core_{fact}", "window_txns")
+    dims = ["customer", "account"] if fact == "txn_account" else ["customer"]
+    for dim in dims:
+        spark.sql(f"""
+            SELECT * FROM VALUES (1, 8, DATE '2026-01-02', DATE '2026-01-02'),
+                                 (1, 9, DATE '2026-01-03', DATE '9999-12-31')
+            AS history({dim}_id, {dim}_sk, effective_from, effective_to)
+        """).createOrReplaceTempView(f"window_{dim}")
+        sql = sql.replace(f"lakehouse.silver.dim_{dim}", f"window_{dim}")
+    rows = spark.sql(sql).orderBy("cob_dt").collect()
+    for dim in dims:
+        assert [row[f"{dim}_sk"] for row in rows] == [8, 8, 9]

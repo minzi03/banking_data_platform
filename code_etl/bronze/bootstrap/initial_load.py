@@ -72,10 +72,13 @@ def parse_arguments():
     parser.add_argument("--db_password", required=True, help="Database password")
     parser.add_argument("--cob_dt", required=True, help="Business date YYYY-MM-DD")
     parser.add_argument("--config_dir", default="code_etl/bronze", help="Directory containing YAML configs")
-    return parser.parse_args()
+    parser.add_argument("--backfill_from", default=BOOTSTRAP_FROM, help="Inclusive start for incremental facts only")
+    args = parser.parse_args()
+    load_window(args.cob_dt, args.backfill_from)
+    return args
 
 
-def run_initial_load(spark, cob_dt, jdbc_url, db_user, db_password, logger):
+def run_initial_load(spark, cob_dt, jdbc_url, db_user, db_password, logger, backfill_from=BOOTSTRAP_FROM):
     """Load all Bronze tables from PostgreSQL."""
     results = {"success": [], "failed": []}
 
@@ -90,7 +93,7 @@ def run_initial_load(spark, cob_dt, jdbc_url, db_user, db_password, logger):
             # Render SQL. Bảng incremental (ADR-0018): nạp toàn bộ lịch sử, mỗi giao dịch
             # vào partition ngày nghiệp vụ của nó (cob_dt tính trong SQL).
             incremental = config["load"]["strategy"] == "incremental"
-            window = load_window(cob_dt, BOOTSTRAP_FROM if incremental else None)
+            window = load_window(cob_dt, backfill_from if incremental else None)
             sql = render_sql(config["sql"], {"cob_dt": cob_dt, **window})
 
             # JDBC reader
@@ -157,7 +160,9 @@ def main():
         logger.info("BRONZE BOOTSTRAP — INITIAL LOAD")
         logger.info("=" * 60)
 
-        results = run_initial_load(spark, args.cob_dt, args.jdbc_url, args.db_user, args.db_password, logger)
+        results = run_initial_load(
+            spark, args.cob_dt, args.jdbc_url, args.db_user, args.db_password, logger, args.backfill_from
+        )
 
         # Summary
         logger.info("=" * 60)

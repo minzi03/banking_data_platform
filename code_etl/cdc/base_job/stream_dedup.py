@@ -119,11 +119,15 @@ def apply_watermark_and_dedup(
         col_name = f"__dedup_{key}"
         identity = F.get_json_object(F.col("value").cast("string"), f"$.payload.{key}")
         if dedup_cfg.get("fingerprint_payload") and not key_cols:
-            # Include the entire event (op, timestamp and row image), even for
-            # two updates in one millisecond. Kafka offsets change on replay.
-            # Keep the same number and type of state keys for checkpoint recovery.
-            payload = F.get_json_object(F.col("value").cast("string"), "$.payload")
-            identity = F.sha2(F.coalesce(payload, F.col("value").cast("string")), 256)
+            raw = F.col("value").cast("string")
+            payload = F.get_json_object(raw, "$.payload")
+            # Debezium regenerates its processing clock on WAL replay. Keep
+            # source time, op, row image and any source LSN in the fingerprint.
+            # Unwrapped Debezium rows are flat. Never rewrite escaped text.
+            source_time = F.get_json_object(payload, "$.__source_ts_ms").cast("long")
+            stable = F.regexp_replace(payload, r'([,{]"__ts_ms":)(?:"\d+"|\d+)(?=[,}])', "$1null")
+            body = F.when(source_time > 0, stable).otherwise(payload)
+            identity = F.sha2(F.coalesce(body, raw), 256)
         df = df.withColumn(col_name, identity)
         key_cols.append(col_name)
 

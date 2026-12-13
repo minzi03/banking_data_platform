@@ -267,3 +267,12 @@ class TestWatermarkAndDedupBehaviour:
         )
         with pytest.raises(ValueError, match="watermark_delay"):
             mod.apply_watermark_and_dedup(stream, {"keys": ["transaction_id"]})
+
+    def test_wal_retry_changes_processing_clock_but_not_source_event(self, env, tmp_path):
+        spark, mod = env
+        row = {"txn_id": 7, "__source_ts_ms": 1700000000000, "__ts_ms": 1700000001000, "amount": 12}
+        events = [row, dict(row, __ts_ms=1700000002000), dict(row, amount=13), dict(row, __source_ts_ms=1700000000001)]
+        stream = self._stream_from_payloads(spark, [{"payload": x} for x in events], tmp_path, "retry")
+        cfg = {"watermark_delay": "10 minutes", "fingerprint_payload": True, "keys": ["txn_id"]}
+        out = mod.apply_watermark_and_dedup(stream, cfg)
+        assert len(self._run_stream(spark, out, tmp_path, "dedup_retry")) == 3

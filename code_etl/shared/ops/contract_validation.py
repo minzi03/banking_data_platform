@@ -231,7 +231,7 @@ def select_contracts(registry: ContractRegistry, layer: str) -> list[DatasetCont
     return [contracts[k] for k in sorted(contracts)]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, as_of: date | None = None) -> int:
     args = parse_args(argv)
     cob_dt = date.fromisoformat(args.cob_dt).isoformat()
     contracts = select_contracts(ContractRegistry(), args.layer)
@@ -240,7 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     from spark.spark_session import get_spark_session
 
     spark = get_spark_session("ContractValidation")
-    enforcer = ContractEnforcer()
+    # CLI and scheduler always use real ICT time, never the input partition.
+    enforcer = ContractEnforcer(as_of=as_of)
+    log.info("Contract reference date (ICT): %s", enforcer.as_of)
     runs = [validate_contract(spark, enforcer, c, cob_dt) for c in contracts]
 
     failed = summarize(runs)

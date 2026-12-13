@@ -65,6 +65,17 @@ def sample(consumer, s3, configs):
     return rows
 
 
+def readiness_errors(rows, minimum_ends, require_drained):
+    """A quiet broker can precede a delayed connector. Check ingress separately."""
+    errors = []
+    for topic, minimum in minimum_ends.items():
+        if topic not in rows or rows[topic]["end"] < minimum:
+            errors.append(f"{topic}: expected end offset sum >= {minimum}")
+    if require_drained:
+        errors.extend(f"{name}: lag={row['lag']}" for name, row in rows.items() if row["lag"] != 0)
+    return errors
+
+
 def main():
     import boto3
     from kafka import KafkaConsumer
@@ -74,19 +85,49 @@ def main():
     parser.add_argument("--endpoint", default="http://minio:9000")
     parser.add_argument("--interval", type=float, default=0, help="Seconds between samples, zero for one sample")
     parser.add_argument("--configs", type=Path, default=Path("code_etl/cdc/config"))
+    parser.add_argument(
+        "--min-end",
+        action="append",
+        default=[],
+        metavar="TOPIC=OFFSET",
+        help="Require a minimum Kafka end offset sum, repeat for multiple topics",
+    )
+    parser.add_argument("--require-drained", action="store_true", help="Reject unknown or nonzero checkpoint lag")
+    parser.add_argument("--timeout", type=float, default=0, help="Seconds to wait for the requested conditions")
     args = parser.parse_args()
+    targets = {}
+    for entry in args.min_end:
+        name, _, value = entry.rpartition("=")
+        if not name or not value.isdecimal() or name in targets:
+            parser.error("Expected distinct TOPIC=OFFSET values with nonnegative offsets")
+        targets[name] = int(value)
+    gated = bool(targets or args.require_drained)
+    if args.timeout < 0 or (args.timeout and not gated) or args.interval < 0:
+        parser.error("Use nonnegative intervals and specify a condition for --timeout")
     configs = [yaml.safe_load(p.read_text(encoding="utf-8"))["kafka"] for p in sorted(args.configs.glob("cdc_*.yml"))]
     if not configs or len(configs) != len({cfg["topic"] for cfg in configs}):
         parser.error("Expected a nonempty set of distinct CDC topics")
+    if targets.keys() - {cfg["topic"] for cfg in configs}:
+        parser.error("Requested topic is not configured")
     s3 = boto3.client("s3", endpoint_url=args.endpoint)
     consumer = KafkaConsumer(bootstrap_servers=args.bootstrap, enable_auto_commit=False, group_id=None)
     try:
+        deadline = time.monotonic() + args.timeout
         while True:
             rows = sample(consumer, s3, configs)
             print(json.dumps({"time": round(time.time(), 3), "streams": rows}), flush=True)
-            if not args.interval:
+            if gated:
+                errors = readiness_errors(rows, targets, args.require_drained)
+                if not errors:
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise SystemExit("; ".join(errors))
+                time.sleep(min(args.interval or 5, remaining))
+            elif args.interval:
+                time.sleep(args.interval)
+            else:
                 break
-            time.sleep(args.interval)
     finally:
         consumer.close()
 

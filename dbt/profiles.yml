@@ -41,7 +41,8 @@ banking:
       schema: semantic
       user: dbt
       password: "{{ env_var('TRINO_PASSWORD', '') }}"
-      threads: 4
+      # Limit concurrent scans of large marts on the single Docker Trino node.
+      threads: 2
       timeout_seconds: 300
 
     prod:

@@ -106,7 +106,7 @@ def load_config(config_path: str) -> dict:
         return yaml.safe_load(f)
 
 
-def start_query(spark, config, kafka_bootstrap, offsets):
+def start_query(spark, config, kafka_bootstrap, offsets, *, available_now=False):
     from cdc_dlq import ensure_kafka_coordinate_columns
 
     kafka_topic = config["kafka"]["topic"]
@@ -157,10 +157,11 @@ def start_query(spark, config, kafka_bootstrap, offsets):
         )
 
     # Write stream with foreachBatch
+    trigger = {"availableNow": True} if available_now else {"processingTime": trigger_interval}
     query = (
         stream_df.writeStream.foreachBatch(lambda df, id: process_cdc_batch(df, id, target_table, config, spark))
         .option("checkpointLocation", checkpoint_location)
-        .trigger(processingTime=trigger_interval)
+        .trigger(**trigger)
         .queryName(f"cdc_{kafka_topic.replace('.', '_')}")
         .start()
     )
@@ -176,7 +177,11 @@ def main():
     parser.add_argument("--config", action="append", required=True, help="Repeat for concurrent queries")
     parser.add_argument("--kafka_bootstrap", default="kafka:9092")
     parser.add_argument("--starting_offsets", default=None)
-    parser.add_argument("--trigger", help="Override the configured processing interval, e.g. '5 seconds'")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--available-now", action="store_true", help="Drain each stream to its initial end offsets and exit"
+    )
+    mode.add_argument("--trigger", help="Override the configured processing interval, e.g. '5 seconds'")
     args = parser.parse_args()
     configs = [load_config(path) for path in args.config]
     if args.trigger:
@@ -190,8 +195,17 @@ def main():
     try:
         ensure_dlq_table(spark)
         for config in configs:
-            queries.append(start_query(spark, config, args.kafka_bootstrap, args.starting_offsets))
-        spark.streams.awaitAnyTermination()
+            queries.append(
+                start_query(
+                    spark, config, args.kafka_bootstrap, args.starting_offsets, available_now=args.available_now
+                )
+            )
+        if args.available_now:
+            # Each source finishes independently, including empty topics.
+            for query in queries:
+                query.awaitTermination()
+        else:
+            spark.streams.awaitAnyTermination()
     finally:
         for query in queries:
             if query.isActive:

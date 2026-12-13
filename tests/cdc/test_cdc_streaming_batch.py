@@ -65,3 +65,21 @@ def test_shared_driver_guards_checkpoints_and_stops_siblings(job, monkeypatch, d
         for query in queries:
             query.stop.assert_called_once_with()
         session.stop.assert_called_once_with()
+
+
+def test_available_now_waits_for_every_source(job, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["job", "--config", "a", "--config", "b", "--available-now"])
+    session = MagicMock()
+    queries = [MagicMock(), MagicMock()]
+    with (
+        patch.dict(sys.modules, {"cdc_dlq": MagicMock()}),
+        patch.object(job, "load_config", side_effect=lambda path: {"kafka": {"checkpoint_location": path}}),
+        patch.object(job, "create_spark_session", return_value=session),
+        patch.object(job, "start_query", side_effect=queries) as start,
+    ):
+        job.main()
+        assert all(call.kwargs["available_now"] for call in start.call_args_list)
+        for query in queries:
+            query.awaitTermination.assert_called_once_with()
+        session.streams.awaitAnyTermination.assert_not_called()
+        session.stop.assert_called_once_with()

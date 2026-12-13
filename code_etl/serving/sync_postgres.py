@@ -100,7 +100,7 @@ def _definition(schema, keys):
     return names, ", ".join(f'"{name}" {dtype}' for name, dtype in columns)
 
 
-def _csv_copy(spark, df, conn, target):
+def _csv_copy(spark, df, conn, target, *, truncate_stmt=None):
     """Use the existing pgJDBC driver, without collecting rows into Python."""
     jvm = spark._jvm
     if spark.sparkContext.master.startswith("local[") or spark.sparkContext.master == "local":
@@ -125,9 +125,13 @@ def _csv_copy(spark, df, conn, target):
             timestampFormat="yyyy-MM-dd HH:mm:ss.SSSSSS",
             timestampNTZFormat="yyyy-MM-dd HH:mm:ss.SSSSSS",
         ).csv(location)
+        # Hold the exclusive lock only for transfer, not Spark materialization.
+        if truncate_stmt is not None:
+            truncate_stmt.executeUpdate("SET LOCAL lock_timeout = '5s'")
+            truncate_stmt.executeUpdate(f"TRUNCATE TABLE {target}")
         copy = conn.getCopyAPI()
         rows = 0
-        for part in fs.listStatus(path):
+        for part in sorted(fs.listStatus(path), key=lambda f: f.getPath().getName()):
             if part.getPath().getName().startswith("part-"):
                 stream = fs.open(part.getPath())
                 try:
@@ -204,7 +208,7 @@ def _read_snapshot(spark, source, snapshot, day):
     )
 
 
-def _publish(spark, conn, stmt, source, target, keys, day, full):
+def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day):
     # Serialize writers before looking up the source snapshot or the watermark.
     if _first(stmt, f"SELECT pg_try_advisory_xact_lock(hashtextextended('{target}', 0))") != "t":
         raise RuntimeError(f"{target} already has a writer")
@@ -226,6 +230,18 @@ def _publish(spark, conn, stmt, source, target, keys, day, full):
             f"""SELECT snapshot_id FROM {state}
             WHERE target_name='{target}' AND relation_id='{target}'::regclass
               AND signature='{signature}' AND cob_dt=DATE '{day}'""",
+        )
+    # Explicit maintenance-window option only. A matching earlier cursor
+    # proves the table was managed by this same mapping before rollover.
+    rollover = False
+    if reload_day and exists and not full and last is None:
+        rollover = bool(
+            _first(
+                stmt,
+                f"""SELECT 1 FROM {state}
+            WHERE target_name='{target}' AND relation_id='{target}'::regclass
+              AND signature='{signature}' AND cob_dt < DATE '{day}'""",
+            )
         )
     if last is not None and int(last) == snapshot:
         log.info("%s unchanged snapshot=%s, skip", target, snapshot)
@@ -253,6 +269,17 @@ def _publish(spark, conn, stmt, source, target, keys, day, full):
         stmt.executeUpdate(f"ALTER TABLE {target} ADD PRIMARY KEY ({key_def})")
         affected = copied
         mode = "bootstrap"
+    elif rollover:
+        # Ordered keys keep B-tree writes local even when the index is
+        # larger than shared_buffers. Keep small marts free of a shuffle.
+        if total >= 1_000_000:
+            frame = frame.orderBy(*keys)
+        copied = _csv_copy(spark, frame, conn, target, truncate_stmt=stmt)
+        actual = int(_first(stmt, f"SELECT count(*) FROM {target}"))
+        if copied != total or actual != total:
+            raise ValueError(f"{target}: expected {total}, copied {copied}, found {actual}")
+        affected = copied
+        mode = "reload_day"
     else:
         mode = "delta" if delta else "reconcile"
         extra = ", __removed BOOLEAN NOT NULL" if delta else ""
@@ -286,7 +313,7 @@ def _publish(spark, conn, stmt, source, target, keys, day, full):
     return total
 
 
-def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full=False):
+def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full=False, reload_day=False):
     """Commit data and cursor together, one transaction per serving table."""
     day = date.fromisoformat(cob_dt).isoformat()
     for name in (source_table, target_table):
@@ -296,7 +323,7 @@ def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full
     try:
         conn.setAutoCommit(False)
         stmt = conn.createStatement()
-        result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full)
+        result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full, reload_day)
         conn.commit()
         return result
     except Exception:
@@ -317,6 +344,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default=str(CONFIG_FILE), help="Đường dẫn YAML config")
     parser.add_argument("--only", default="", help="Danh sách tên bảng, phân tách bằng dấu phẩy")
     parser.add_argument("--full", action="store_true", help="Reconcile all rows, ignoring saved snapshot pointers")
+    parser.add_argument(
+        "--reload-day",
+        action="store_true",
+        help="Maintenance window only: TRUNCATE and COPY on advancing COB date. Blocks readers.",
+    )
     parser.add_argument("--workers", type=int, choices=(1, 2), default=1, help="Concurrent table transactions")
     return parser.parse_args()
 
@@ -354,7 +386,14 @@ def main() -> int:
             name = spec["name"]
             try:
                 rows = upsert_table(
-                    spark, f"{SOURCE_PREFIX}.{name}", f"{schema}.{name}", spec["key"], cob_dt, props, full=args.full
+                    spark,
+                    f"{SOURCE_PREFIX}.{name}",
+                    f"{schema}.{name}",
+                    spec["key"],
+                    cob_dt,
+                    props,
+                    full=args.full,
+                    reload_day=args.reload_day,
                 )
                 return "synced" if rows else "unchanged"
             except Exception as exc:  # noqa: BLE001 — report all failures, then fail the task

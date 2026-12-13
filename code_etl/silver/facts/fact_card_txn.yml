@@ -38,7 +38,9 @@ sql: |
       t.created_ts,
       t.cob_dt
   FROM lakehouse.bronze.core_card_txn t
+  -- Before bootstrap use the first snapshot. Later backfills resolve each business day.
+  CROSS JOIN (SELECT MIN(effective_from) AS first_customer_dt FROM lakehouse.silver.dim_customer) customer_history
   LEFT JOIN lakehouse.silver.dim_customer c
       ON t.customer_id = c.customer_id
-      AND DATE '{{ cob_dt }}' BETWEEN c.effective_from AND c.effective_to
+      AND GREATEST(t.cob_dt, first_customer_dt) BETWEEN c.effective_from AND c.effective_to
   WHERE t.cob_dt BETWEEN DATE '{{ from_dt }}' AND DATE '{{ cob_dt }}'

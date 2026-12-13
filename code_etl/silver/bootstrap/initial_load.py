@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "shared"))
 
 import yaml  # noqa: E402
-from utils.business_window import BOOTSTRAP_FROM  # noqa: E402
+from utils.business_window import BOOTSTRAP_FROM, load_window  # noqa: E402
 from utils.logger import get_logger
 
 # Thứ tự chạy Silver jobs (dependency-ordered)
@@ -166,7 +166,10 @@ def parse_arguments():
         action="store_true",
         help="chạy mọi job trong app này (một session con mỗi job) thay vì spark-submit từng job",
     )
-    return parser.parse_args()
+    parser.add_argument("--backfill_from", default=BOOTSTRAP_FROM, help="Inclusive start for incremental facts only")
+    args = parser.parse_args()
+    load_window(args.cob_dt, args.backfill_from)
+    return args
 
 
 def is_incremental(job_def: dict) -> bool:
@@ -188,7 +191,7 @@ def run_silver_job_in_process(job_def: dict, cob_dt: str, spark, logger) -> bool
         job_def["config"],
         cob_dt,
         logger,
-        runner_kwargs={"backfill_from": BOOTSTRAP_FROM} if is_incremental(job_def) else None,
+        runner_kwargs={"backfill_from": job_def["backfill_from"]} if is_incremental(job_def) else None,
     )
     if ok:
         logger.info(f"  ✓ {job_def['name']} completed successfully")
@@ -219,7 +222,7 @@ def run_silver_job(job_def: dict, cob_dt: str, spark_submit: str, logger) -> boo
         cob_dt,
     ]
     if is_incremental(job_def):
-        cmd += ["--backfill_from", BOOTSTRAP_FROM]
+        cmd += ["--backfill_from", job_def["backfill_from"]]
 
     logger.info(f"Running: {name} ({job_type})")
     logger.info(f"  Config: {config_path}")
@@ -258,7 +261,8 @@ def main():
 
         spark = get_spark_session("silver-bootstrap-in-process")
 
-    for job_def in SILVER_JOB_ORDER:
+    for spec in SILVER_JOB_ORDER:
+        job_def = {**spec, "backfill_from": args.backfill_from}
         if spark is not None:
             success = run_silver_job_in_process(job_def, args.cob_dt, spark, logger)
         else:

@@ -21,7 +21,7 @@ Usage:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from logging import getLogger
 from typing import Any
 
@@ -118,6 +118,11 @@ class ContractEnforcer:
     5. Range validation (range_checks)
     6. Referential integrity (referential_integrity)
     """
+
+    def __init__(self, *, as_of: date | None = None):
+        # Spark sessions use UTC, while business dates roll over at midnight ICT.
+        # Capture a single clock value for every contract in a validation run.
+        self.as_of = as_of or datetime.now(timezone(timedelta(hours=7))).date()
 
     def validate_before_write(
         self,
@@ -378,7 +383,7 @@ class ContractEnforcer:
 
         from pyspark.sql import functions as F
 
-        today = F.current_date()
+        today = F.lit(self.as_of)
         future_count = df.filter(F.col(date_column) > today).count()
 
         if future_count > 0:
@@ -388,7 +393,7 @@ class ContractEnforcer:
                     status="FAIL",
                     expected="0 future dates",
                     actual=f"{future_count} future dates",
-                    details=f"Found {future_count} rows with dates after today",
+                    details=f"Found {future_count} rows with dates after {self.as_of}",
                 )
             )
         else:

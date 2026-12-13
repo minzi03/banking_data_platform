@@ -144,7 +144,7 @@ def test_merge_changes_only_modified_rows_and_treats_tombstones_separately():
     assert "WHEN NOT MATCHED AND NOT s.__removed THEN INSERT" in sql
 
 
-def _run(answers, *, retained=True, total=2, copied=2, full=False):
+def _run(answers, *, retained=True, total=2, copied=2, full=False, reload_day=False):
     spark = MagicMock()
     conn = spark._sc._jvm.java.sql.DriverManager.getConnection.return_value
     stmt = conn.createStatement.return_value
@@ -167,6 +167,7 @@ def _run(answers, *, retained=True, total=2, copied=2, full=False):
                 "2026-12-11",
                 {"user": "test", "password": "test"},
                 full=full,
+                reload_day=reload_day,
             )
         except Exception:
             conn.rollback.assert_called_once()
@@ -191,6 +192,18 @@ def test_same_snapshot_skips_transfer():
     n, sql, _, _, copy = _run(["t", "x", "101"])
     assert n == 0 and not sql
     copy.assert_not_called()
+
+
+def test_reload_only_with_matching_earlier_cursor():
+    _, sql, _, delta, copy = _run(["t", "x", None, "1", "2"], reload_day=True)
+    assert copy.call_args.kwargs["truncate_stmt"] is not None
+    delta.assert_not_called()
+    assert "INSERT INTO serving._sync_state" in sql[-1]
+    with pytest.raises(ValueError, match="expected"):
+        _run(["t", "x", None, "1", "1"], reload_day=True)
+    _, sql, _, _, copy = _run(["t", "x", None, None, "1", "2"], reload_day=True)
+    assert "truncate_stmt" not in copy.call_args.kwargs
+    assert any("FULL JOIN" in statement for statement in sql)
 
 
 def test_delta_pins_both_versions_and_does_not_prune_unchanged_keys():

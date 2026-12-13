@@ -314,3 +314,16 @@ class TestContractEnforcer:
         composite_checks = [c for c in result.checks if c.check_name == "unique_set_customer_id_cob_dt"]
         assert len(composite_checks) == 1
         assert composite_checks[0].status == "FAIL"
+
+
+def test_contract_day_rolls_over_at_ict_midnight(monkeypatch):
+    from datetime import date, datetime, timezone
+
+    from governance import enforcement
+
+    instant = datetime(2026, 12, 12, 17, 0, tzinfo=timezone.utc)
+    clock = MagicMock()
+    clock.now.side_effect = instant.astimezone
+    monkeypatch.setattr(enforcement, "datetime", clock)
+    assert ContractEnforcer().as_of == date(2026, 12, 13)
+    assert ContractEnforcer(as_of=date(2026, 12, 12)).as_of == date(2026, 12, 12)
