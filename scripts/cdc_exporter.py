@@ -1,0 +1,179 @@
+"""Read-only Prometheus collector for Spark checkpoint lag, driver health and PostgreSQL WAL."""
+
+import json
+import os
+import re
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+import yaml
+
+if __package__:
+    from .measure_cdc_lag import sample
+else:
+    from measure_cdc_lag import sample
+
+
+# Only publish a completed scrape. A dead poller must not appear healthy.
+class Snapshot:
+    value = b"cdc_collector_last_poll_seconds 0\n"
+
+
+def query_name(topic):
+    return "cdc_" + topic.replace(".", "_")
+
+
+def progress_metrics(directory, topics, now):
+    latest = {}
+    for file in [directory / "status.json", *directory.glob("*/status.json")]:
+        if not file.exists():
+            continue
+        data = json.loads(file.read_text(encoding="utf8"))
+        for row in data["queries"]:
+            name = row["name"]
+            if name not in latest or data["time"] > latest[name][0]:
+                latest[name] = (data["time"], row)
+    lines = []
+    for name in map(query_name, topics):
+        stamp, row = latest.get(name, (0, {}))
+        labels = '{query="' + name + '"}'
+        active = int(row.get("active", False) and 0 <= now - stamp <= 120)
+        lines.append(f"spark_streaming_query_active{labels} {active}")
+        lines.append(f"spark_streaming_last_heartbeat_timestamp_seconds{labels} {float(stamp)}")
+        if active:
+            if "dead_letter_rows" in row:
+                lines.append(f"cdc_dead_letter_rows_total{labels} {int(row['dead_letter_rows'])}")
+            for metric, field in (
+                ("batch_duration_ms", "duration_ms"),
+                ("input_rows", "rows"),
+                ("processed_rows_per_second", "rows_per_second"),
+                ("state_bytes", "state_bytes"),
+            ):
+                lines.append(f"spark_streaming_{metric}{labels} {float(row[field])}")
+    return lines
+
+
+def kafka_metrics(configs):
+    import boto3
+    from botocore.config import Config
+    from kafka import KafkaConsumer
+
+    client = boto3.client(
+        "s3",
+        endpoint_url="http://minio:9000",
+        config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
+    )
+    consumer = KafkaConsumer(
+        bootstrap_servers="kafka:9092",
+        group_id=None,
+        enable_auto_commit=False,
+        request_timeout_ms=15000,
+        session_timeout_ms=10000,
+    )
+    try:
+        rows = sample(consumer, client, configs)
+    finally:
+        consumer.close()
+        client.close()
+    lines = []
+    for name, row in rows.items():
+        label = '{query="' + query_name(name) + '"}'
+        lines.append(f"cdc_checkpoint_known{label} {int(row['batch'] is not None)}")
+        if row["lag"] is not None:
+            lines.append(f"spark_streaming_kafka_offsets_behind_latest{label} {row['lag']}")
+        lines.append(f"cdc_kafka_end_offsets{label} {row['end']}")
+    return lines
+
+
+def wal_metrics():
+    import psycopg2
+
+    conn = psycopg2.connect(
+        host="postgres",
+        dbname="banking_db",
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+        connect_timeout=4,
+        options="-c statement_timeout=5000 -c default_transaction_read_only=on",
+    )
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT slot_name, active, wal_status,
+                       pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn),
+                       pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn),
+                       safe_wal_size
+                FROM pg_replication_slots WHERE database=current_database() AND slot_type='logical'
+            """)
+            return slot_metrics(cursor.fetchall(), os.environ.get("CDC_SLOT_PREFIX", "debezium_"))
+    finally:
+        conn.close()
+
+
+def slot_metrics(rows, prefix):
+    lines = []
+    count = 0
+    for name, active, status, retained, unconfirmed, safe in rows:
+        if not name.startswith(prefix):
+            continue
+        count += 1
+        label = '{slot="' + name + '"}'
+        healthy = int(active and status in ("reserved", "extended"))
+        lines.append(f"cdc_slot_healthy{label} {healthy}")
+        for key, value in (("retained", retained), ("unconfirmed", unconfirmed), ("safe", safe)):
+            if value is not None:
+                lines.append(f"cdc_slot_{key}_bytes{label} {value}")
+    return [*lines, f"cdc_slot_count {count}"]
+
+
+def collect(configs, directory):
+    now = time.time()
+    topics = [c["topic"] for c in configs]
+    if not topics or any(not re.fullmatch(r"[\w.-]+", t) for t in topics):
+        raise ValueError("Expected CDC topic names")
+    lines = [f"cdc_collector_last_poll_seconds {now}", f"cdc_expected_queries {len(topics)}"]
+    for source, read in (
+        ("spark", lambda: progress_metrics(directory, topics, now)),
+        ("kafka", lambda: kafka_metrics(configs)),
+        ("postgres", wal_metrics),
+    ):
+        try:
+            lines.extend(read())
+        except Exception as exc:  # noqa: BLE001 - keep independent signals alive
+            print(f"{source} collector failed: {type(exc).__name__}", flush=True)
+            lines.append(f'cdc_collector_up{{source="{source}"}} 0')
+        else:
+            lines.append(f'cdc_collector_up{{source="{source}"}} 1')
+    return ("\n".join(lines) + "\n").encode()
+
+
+def poll():
+    directory = Path(os.getenv("CDC_PROGRESS_DIR", "/progress"))
+    configs = [
+        yaml.safe_load(p.read_text(encoding="utf8"))["kafka"]
+        for p in sorted(Path(os.getenv("CDC_CONFIG_DIR", "/configs")).glob("cdc_*.yml"))
+    ]
+    while True:
+        Snapshot.value = collect(configs, directory)
+        time.sleep(20)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/metrics":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4")
+        self.end_headers()
+        self.wfile.write(Snapshot.value)
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    Thread(target=poll, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", 9120), Handler).serve_forever()

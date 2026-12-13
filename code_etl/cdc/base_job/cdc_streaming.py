@@ -20,6 +20,8 @@ def create_spark_session() -> SparkSession:
     """Create SparkSession with Iceberg REST catalog configuration."""
     return (
         SparkSession.builder.appName("CDC_Streaming")
+        # All CDC tables are qualified. Avoid opening a REST catalog for optimizer-only sessions.
+        .config("spark.sql.defaultCatalog", "spark_catalog")
         .config("spark.sql.catalog.lakehouse", "org.apache.iceberg.spark.SparkCatalog")
         .config("spark.sql.catalog.lakehouse.type", "rest")
         .config("spark.sql.catalog.lakehouse.uri", "http://iceberg-rest:8181")
@@ -94,6 +96,9 @@ def _write_batch(batch_df, batch_id: int, target_table: str, config: dict, spark
             print(f"[Batch {batch_id}] ⚠ enrichment failed (Bronze intact): {exc}")
 
     if invalid_count > 0:
+        from stream_progress import record_invalid
+
+        record_invalid(config["kafka"]["topic"], invalid_count)
         print(f"[Batch {batch_id}] ⚠ DLQ: {invalid_count} invalid events routed to cdc_dead_letter")
         print(f"[Batch {batch_id}] Batch completed: {valid_count} valid → Bronze, {invalid_count} invalid → DLQ")
     else:
@@ -177,6 +182,8 @@ def main():
     parser.add_argument("--config", action="append", required=True, help="Repeat for concurrent queries")
     parser.add_argument("--kafka_bootstrap", default="kafka:9092")
     parser.add_argument("--starting_offsets", default=None)
+    parser.add_argument("--require-checkpoint", action="store_true", help="Require committed offsets for every source")
+    parser.add_argument("--progress-dir", help="Atomic status directory for this continuous driver")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--available-now", action="store_true", help="Drain each stream to its initial end offsets and exit"
@@ -184,6 +191,8 @@ def main():
     mode.add_argument("--trigger", help="Override the configured processing interval, e.g. '5 seconds'")
     args = parser.parse_args()
     configs = [load_config(path) for path in args.config]
+    if args.progress_dir and args.available_now:
+        parser.error("--progress-dir requires a continuous driver")
     if args.trigger:
         for cfg in configs:
             cfg["kafka"]["trigger_interval"] = args.trigger
@@ -193,6 +202,11 @@ def main():
     spark = create_spark_session()
     queries = []
     try:
+        if args.require_checkpoint:
+            from checkpoint_guard import require_checkpoint
+
+            for cfg in configs:
+                require_checkpoint(spark, cfg["kafka"])
         ensure_dlq_table(spark)
         for config in configs:
             queries.append(
@@ -204,13 +218,26 @@ def main():
             # Each source finishes independently, including empty topics.
             for query in queries:
                 query.awaitTermination()
+        elif args.progress_dir:
+            from stream_progress import publish
+
+            while True:
+                publish(args.progress_dir, queries)
+                if spark.streams.awaitAnyTermination(10):
+                    break
         else:
             spark.streams.awaitAnyTermination()
     finally:
         for query in queries:
             if query.isActive:
                 query.stop()
-        spark.stop()
+        try:
+            if args.progress_dir and queries:
+                from stream_progress import publish
+
+                publish(args.progress_dir, queries)
+        finally:
+            spark.stop()
 
 
 if __name__ == "__main__":

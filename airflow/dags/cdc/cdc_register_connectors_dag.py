@@ -63,18 +63,21 @@ def get_core_banking_config():
         "database.dbname": "banking_db",
         "topic.prefix": "postgresql.banking",
         "plugin.name": "pgoutput",
-        "schema.include.list": "core_banking",
+        "schema.include.list": "core_banking,cdc_health",
         "table.include.list": (
             "core_banking.customer,"
             "core_banking.account,"
             "core_banking.branch,"
             "core_banking.employee,"
             "core_banking.loan,"
-            "core_banking.txn_account"
+            "core_banking.txn_account,cdc_health.pulse_core"
         ),
         "slot.name": "debezium_core_banking",
         "custom.metric.tags": "source=core_banking",
         "publication.name": "debezium_pub_core",
+        "heartbeat.action.query": (
+            "UPDATE cdc_health.pulse_core SET last_tick=now() WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+        ),
         "publication.autocreate.mode": "disabled",
         "heartbeat.interval.ms": "10000",
         # Snapshot once, then resume from the replication slot on restart.
@@ -102,11 +105,14 @@ def get_card_crm_config():
         "database.dbname": "banking_db",
         "topic.prefix": "postgresql.banking",
         "plugin.name": "pgoutput",
-        "schema.include.list": "card_crm",
-        "table.include.list": ("card_crm.card,card_crm.card_txn,card_crm.crm_interaction"),
+        "schema.include.list": "card_crm,cdc_health",
+        "table.include.list": ("card_crm.card,card_crm.card_txn,card_crm.crm_interaction,cdc_health.pulse_card"),
         "slot.name": "debezium_card_crm",
         "custom.metric.tags": "source=card_crm",
         "publication.name": "debezium_pub_card",
+        "heartbeat.action.query": (
+            "UPDATE cdc_health.pulse_card SET last_tick=now() WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+        ),
         "publication.autocreate.mode": "disabled",
         "heartbeat.interval.ms": "10000",
         # Snapshot once, then resume from the replication slot on restart.
@@ -134,13 +140,17 @@ def get_digital_banking_config():
         "database.dbname": "banking_db",
         "topic.prefix": "postgresql.banking",
         "plugin.name": "pgoutput",
-        "schema.include.list": "digital_banking",
+        "schema.include.list": "digital_banking,cdc_health",
         "table.include.list": (
-            "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket"
+            "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket,cdc_health.pulse_digital"
         ),
         "slot.name": "debezium_digital_banking",
         "custom.metric.tags": "source=digital_banking",
         "publication.name": "debezium_pub_digital",
+        "heartbeat.action.query": (
+            "UPDATE cdc_health.pulse_digital SET last_tick=now() "
+            "WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+        ),
         "publication.autocreate.mode": "disabled",
         "heartbeat.interval.ms": "10000",
         # Snapshot once, then resume from the replication slot on restart.

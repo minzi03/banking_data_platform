@@ -425,15 +425,11 @@ metrics:
       metric_type: static
       provenance: collector:debezium_connectors
     topics:
-      value: 12
-      declared: 12
+      value: 15
+      declared: 15
       metric_type: static
       provenance: collector:debezium_topics
-      definition: '1 topic / bảng, đếm từ table.include.list của 3 connector (6 +
-        3 + 3). ⚠ docstring đầu register_connectors.py ghi 8/3/5 — SAI so với config
-        bên dưới nó. Collector đọc config, không đọc docstring.
-
-        '
+      definition: 12 bảng nghiệp vụ và 3 bảng heartbeat trong table.include.list.
     bronze_cdc_tables:
       value: 8
       declared: 8
@@ -578,14 +574,14 @@ metrics:
           '
     docker_services:
       compose_defined:
-        value: 30
+        value: 31
         declared: null
         metric_type: static
         provenance: collector:compose_services
         definition: Số key trong docker-compose.yml services:.
       long_running:
-        value: 26
-        declared: 26
+        value: 27
+        declared: 27
         metric_type: static
         provenance: collector:compose_services
         definition: compose_defined trừ one_shot_services.
@@ -873,7 +869,7 @@ readme_bindings:
     claim: 23,000 distinct financial transactions in the 2026-10-16 runtime snapshot
 - readme_claim: '| Debezium connectors        |              3 |'
   manifest_path: metrics.cdc.connectors.value
-- readme_claim: '| Kafka CDC topics           |             12 |'
+- readme_claim: '| Kafka CDC topics           |             15 |'
   manifest_path: metrics.cdc.topics.value
 - readme_claim: '| Data contracts             |             34 |'
   manifest_path: metrics.platform.data_contracts.value
@@ -893,9 +889,9 @@ readme_bindings:
   manifest_path: metrics.silver.dimensions.scd_type_1.value
 - readme_claim: '| Automated tests            |          1,518 |'
   manifest_path: metrics.platform.automated_tests.test_functions.value
-- readme_claim: '| Docker Compose services    |             30 |'
+- readme_claim: '| Docker Compose services    |             31 |'
   manifest_path: metrics.platform.docker_services.compose_defined.value
-- readme_claim: 26 long-running + 4 one-shot initialization/migration jobs
+- readme_claim: 27 long-running + 4 one-shot initialization/migration jobs
   manifest_path: metrics.platform.docker_services.long_running.value
 - readme_claim: '| CDC current-state rows     | 0 / 0 |'
   manifest_path: metrics.cdc.current_state

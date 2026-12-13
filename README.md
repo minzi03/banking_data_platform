@@ -277,14 +277,14 @@ The [manifest](docs/evidence/metrics-manifest.yaml) distinguishes static invento
 | Runtime serving tables (2026-11-23 run, cob_dt 2026-10-16) | 23 | Runtime observation from the full-scope manifest run on its recorded commit |
 | Curated transactions       |         23,000 | Distinct domain-qualified transactions in the 2026-10-16 runtime snapshot        |
 | Debezium connectors        |              3 | Runtime connector definitions                                                   |
-| Kafka CDC topics           |             12 | One per captured source table (6 + 3 + 3)                                       |
+| Kafka CDC topics           |             15 | 12 business tables and 3 heartbeat tables                                       |
 | Data contracts             |             34 | Governance contract YAMLs                                                       |
 | Data-quality check types   |              9 | Supported DQ rule categories                                                    |
 | Airflow DAG files          |             21 | Files defining at least one DAG (22 DAG objects — one file defines two)         |
 | Airflow DAGs loaded        |             22 | `airflow dags list` — zero import errors                                        |
 | Automated tests            |          1,518 | Last static scan on manifest commit: Python `def test_*` functions              |
 | Trino integration tests    |             34 | `def test_*` in the two modules the PR-blocking gate executes                    |
-| Docker Compose services    |             30 | 26 long-running + 4 one-shot initialization/migration jobs                      |
+| Docker Compose services    |             31 | 27 long-running + 4 one-shot initialization/migration jobs                      |
 | CDC current-state rows     | 0 / 0 | Customer / account rows observed in the recorded run                                    |
 
 > The main DAGs cover seven streams and three consolidation targets. The eighth stream and fourth target belong to the isolated TD22 fixture. Online and QR streams use a 10-minute watermark and hash the JSON payload, including operation, timestamp and row values. Exact retries collapse while distinct updates survive. A retry with changed metadata may remain. Existing checkpoints retain old key values until expiry, so a replay across the upgrade can pass once.
@@ -666,10 +666,12 @@ CDC provides a near-real-time change stream without repeatedly scanning entire P
 
 ## CDC Components
 
+[Seven-stream benchmark and recovery guide](docs/evidence/benchmarks/cdc-runtime.md) · 2 h 47 min of measured runtime, interrupted before the 24-hour target.
+
 - PostgreSQL WAL
 - Debezium 2.6
 - 3 Debezium connectors
-- 12 Kafka CDC topics
+- 15 Debezium table topics (12 business and 3 heartbeat)
 - Spark Structured Streaming
 - 7 main Bronze streams (6 Debezium and 1 QR producer) plus 1 isolated E2E stream
 - CDC validation

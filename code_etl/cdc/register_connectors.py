@@ -2,9 +2,10 @@
 Debezium Connector Registration Script — Banking Data Platform
 
 Registers CDC connectors for PostgreSQL databases:
-- core_banking (8 tables)
-- card_crm (3 tables)
-- digital_banking (5 tables)
+- core_banking (6 business tables)
+- card_crm (3 business tables)
+- digital_banking (3 business tables)
+Each connector also captures its own cdc_health pulse.
 
 Usage:
     python register_connectors.py [--debezium-url http://debezium:8083]
@@ -96,18 +97,22 @@ def main():
                 "database.dbname": "banking_db",
                 "topic.prefix": "postgresql.banking",
                 "plugin.name": "pgoutput",
-                "schema.include.list": "core_banking",
+                "schema.include.list": "core_banking,cdc_health",
                 "table.include.list": (
                     "core_banking.customer,"
                     "core_banking.account,"
                     "core_banking.branch,"
                     "core_banking.employee,"
                     "core_banking.loan,"
-                    "core_banking.txn_account"
+                    "core_banking.txn_account,cdc_health.pulse_core"
                 ),
                 "slot.name": "debezium_core_banking",
                 "custom.metric.tags": "source=core_banking",
                 "publication.name": "debezium_pub_core",
+                "heartbeat.action.query": (
+                    "UPDATE cdc_health.pulse_core SET last_tick=now() "
+                    "WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+                ),
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",
                 # Take the initial snapshot once; restarts resume from the
@@ -136,11 +141,17 @@ def main():
                 "database.dbname": "banking_db",
                 "topic.prefix": "postgresql.banking",
                 "plugin.name": "pgoutput",
-                "schema.include.list": "card_crm",
-                "table.include.list": ("card_crm.card,card_crm.card_txn,card_crm.crm_interaction"),
+                "schema.include.list": "card_crm,cdc_health",
+                "table.include.list": (
+                    "card_crm.card,card_crm.card_txn,card_crm.crm_interaction,cdc_health.pulse_card"
+                ),
                 "slot.name": "debezium_card_crm",
                 "custom.metric.tags": "source=card_crm",
                 "publication.name": "debezium_pub_card",
+                "heartbeat.action.query": (
+                    "UPDATE cdc_health.pulse_card SET last_tick=now() "
+                    "WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+                ),
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",
                 # Take the initial snapshot once; restarts resume from the
@@ -169,13 +180,17 @@ def main():
                 "database.dbname": "banking_db",
                 "topic.prefix": "postgresql.banking",
                 "plugin.name": "pgoutput",
-                "schema.include.list": "digital_banking",
+                "schema.include.list": "digital_banking,cdc_health",
                 "table.include.list": (
-                    "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket"
+                    "digital_banking.online_transaction,digital_banking.device,digital_banking.support_ticket,cdc_health.pulse_digital"
                 ),
                 "slot.name": "debezium_digital_banking",
                 "custom.metric.tags": "source=digital_banking",
                 "publication.name": "debezium_pub_digital",
+                "heartbeat.action.query": (
+                    "UPDATE cdc_health.pulse_digital SET last_tick=now() "
+                    "WHERE id=1 AND last_tick < now() - interval '60 seconds'"
+                ),
                 "publication.autocreate.mode": "disabled",
                 "heartbeat.interval.ms": "10000",
                 # Take the initial snapshot once; restarts resume from the

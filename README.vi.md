@@ -73,6 +73,8 @@ Mart churn dùng quy tắc theo thời gian kể từ giao dịch cuối. Các s
 
 ## Đường CDC và đối soát
 
+[Benchmark 7 luồng và hướng dẫn khôi phục checkpoint](docs/evidence/benchmarks/cdc-runtime.md) · Đã đo 2 giờ 47 phút, dừng trước mốc 24 giờ.
+
 DAG chính có 7 luồng và 3 bảng current. Cấu hình E2E riêng nâng tổng số lên 8 và 4. Online và QR dùng watermark 10 phút và SHA-256 của payload để loại bản phát lại giống hệt, giữ các thay đổi khác nhau cùng mã giao dịch. Khi nâng cấp, khóa cũ còn trong checkpoint có thể khiến một bản phát lại lọt qua.
 
 Debezium đọc WAL của PostgreSQL, đưa sự kiện vào Kafka và để Spark xử lý theo micro-batch. Bronze CDC giữ lịch sử dạng append-only. Bản ghi lỗi được đưa sang DLQ. Checkpoint giữ tiến độ đọc Kafka. DAG consolidation chạy mỗi 10 phút, cập nhật `dim_customer_current`, `dim_account_current` và `fact_online_transaction_current`.

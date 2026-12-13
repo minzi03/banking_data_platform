@@ -337,6 +337,7 @@ services:
     volumes:
       - ..:/opt/project
       - spark-data:/opt/spark/data
+      - cdc-progress:/var/run/cdc-progress
       - ./spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
     mem_limit: 9000m
     healthcheck:
@@ -1085,6 +1086,27 @@ services:
     networks:
       - lakehouse_net
 
+  cdc-exporter:
+    build:
+      context: ./monitoring/exporters
+      dockerfile: Dockerfile.cdc
+    profiles: ["observability", "all"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_REGION: us-east-1
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../scripts/cdc_exporter.py:/app/cdc_exporter.py:ro
+      - ../scripts/measure_cdc_lag.py:/app/measure_cdc_lag.py:ro
+      - ../code_etl/cdc/config:/configs:ro
+      - cdc-progress:/progress:ro
+    read_only: true
+    mem_limit: 192m
+    networks:
+      - lakehouse_net
+
   freshness-exporter:
     build:
       context: ./monitoring/exporters
@@ -1124,6 +1146,7 @@ volumes:
   postgres-data:
   minio-data:
   spark-data:
+  cdc-progress:
   airflow-logs:
   om-mysql-data:
   om-es-data:

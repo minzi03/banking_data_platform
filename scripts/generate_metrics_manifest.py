@@ -241,7 +241,7 @@ def _debezium_connectors(_manifest: dict) -> int:
 def _debezium_topics(_manifest: dict) -> int:
     """
     1 topic / bảng. Đọc CONFIG (table.include.list), không đọc docstring —
-    docstring đầu file ghi 8/3/5, sai so với config 6/3/3.
+    Bao gồm 12 bảng nghiệp vụ và 3 bảng heartbeat.
     """
     src = _debezium_source()
     total = 0

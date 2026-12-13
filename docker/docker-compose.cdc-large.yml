@@ -1,0 +1,14 @@
+# Opt-in for the 23M recovery lab only. Requires PostgreSQL 15 with LZ4.
+# Check available disk before raising retention. A slot can still be lost.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - max_slot_wal_keep_size=32GB
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - wal_compression=lz4

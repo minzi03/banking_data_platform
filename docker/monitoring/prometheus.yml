@@ -11,6 +11,11 @@ rule_files:
   - "alert_rules.yml"
 
 scrape_configs:
+  - job_name: cdc-runtime
+    static_configs:
+      - targets: ["cdc-exporter:9120"]
+    scrape_interval: 15s
+
   - job_name: cdc-freshness
     static_configs:
       - targets: ["freshness-exporter:9119"]

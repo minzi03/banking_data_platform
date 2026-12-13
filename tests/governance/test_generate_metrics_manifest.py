@@ -138,8 +138,8 @@ class TestRepoCollectors:
         assert len(list((PROJECT_ROOT / "code_etl/bronze").glob("*/*.yml"))) == 26
 
     def test_debezium_topics_reads_config_not_docstring(self, contract):
-        """Docstring đầu register_connectors.py ghi 8/3/5 — sai. Config là 6/3/3."""
-        assert gen._debezium_topics(contract) == 12
+        """12 business tables plus three connector-specific heartbeat tables."""
+        assert gen._debezium_topics(contract) == 15
         assert gen._debezium_connectors(contract) == 3
 
     def test_silver_dimension_split(self):
@@ -162,11 +162,11 @@ class TestRepoCollectors:
         assert gen._gold_ddl_tables(contract) == 19
 
     def test_docker_services_three_way_split(self, contract):
-        """30 = 26 long-running + 4 one-shot (thêm sftp landing zone, khoá new2)."""
+        """31 = 27 long-running including the CDC exporter + 4 one-shot."""
         defined, long_running, one_shot = gen._compose_services(contract)
-        assert defined == 30
+        assert defined == 31
         assert one_shot == 4
-        assert long_running == defined - one_shot == 26
+        assert long_running == defined - one_shot == 27
 
     def test_airflow_files_vs_objects_differ(self, contract):
         """cdc_streaming_dag.py định nghĩa 2 DAG — hai metric khác nhau.

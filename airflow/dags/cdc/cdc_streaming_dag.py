@@ -106,6 +106,7 @@ with DAG(
             f"--conf spark.sql.shuffle.partitions=4 "
             f"{SPARK_APP} "
             f"--config {CONFIG_DIR}/cdc_{table_name}.yml "
+            f"--progress-dir /var/run/cdc-progress/{table_name} "
             f"--kafka_bootstrap kafka:9092; "
             f"sleep 5; "
             f"docker exec banking-spark-worker-1 pgrep -af 'cdc_{table_name}' >/dev/null "

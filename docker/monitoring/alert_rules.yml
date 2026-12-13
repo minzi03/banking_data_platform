@@ -33,6 +33,34 @@ groups:
         annotations:
           summary: Row count anomaly detected
           description: Table {{ $labels.table_name }} row count changed by {{ $value | humanizePercentage }}
+      - alert: CDCCollectorUnavailable
+        expr: up{job="cdc-runtime"} == 0 or cdc_collector_up == 0 or time() - cdc_collector_last_poll_seconds > 120
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: CDC runtime collector is stale or unavailable
+      - alert: CDCCheckpointUnknown
+        expr: cdc_checkpoint_known == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: No committed batch for {{ $labels.query }}
+      - alert: CDCReplicationSlotUnavailable
+        expr: cdc_slot_healthy == 0 or cdc_slot_count < 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: CDC slot missing, inactive or no longer retaining WAL
+      - alert: CDCWalHeadroomLow
+        expr: cdc_slot_safe_bytes < 1073741824
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Under 1 GiB of WAL headroom for {{ $labels.slot }}
       - alert: SparkStreamingQueryInactive
         expr: spark_streaming_query_active == 0
         for: 5m
