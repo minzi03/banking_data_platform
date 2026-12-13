@@ -514,3 +514,11 @@ class TestLayerFiltering:
     def test_unknown_layer_selects_nothing(self):
         rules = quarantine.load_rules(quarantine.RULES_FILE)["quarantine_rules"]
         assert self._filter(rules, "bronze") == {}
+
+
+def test_future_transaction_uses_closed_business_day_not_wall_clock():
+    path = PROJECT_ROOT / "code_etl/shared/ops/quarantine_rules.yml"
+    rule = yaml.safe_load(path.read_text(encoding="utf8"))["quarantine_rules"]["suspicious_transaction"]
+    check = next(item for item in rule["violations"] if item["name"] == "future_transaction_date")
+    assert check["severity"] == "FAIL"
+    assert check["condition"] == "to_date(from_utc_timestamp(txn_date, 'Asia/Ho_Chi_Minh')) > cob_dt"

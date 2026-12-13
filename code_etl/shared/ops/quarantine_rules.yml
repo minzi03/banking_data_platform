@@ -88,9 +88,9 @@ quarantine_rules:
         condition: "txn_amount = 0"
 
       - name: future_transaction_date
-        description: "Transaction date is in the future"
+        description: "Transaction date is later than the closed ICT business day"
         severity: FAIL
-        condition: "txn_date > CURRENT_TIMESTAMP"
+        condition: "to_date(from_utc_timestamp(txn_date, 'Asia/Ho_Chi_Minh')) > cob_dt"
 
       - name: missing_channel
         description: "Transaction missing channel information"

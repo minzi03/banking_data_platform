@@ -170,9 +170,9 @@ class TestRepoCollectors:
 
     def test_airflow_files_vs_objects_differ(self, contract):
         """cdc_streaming_dag.py định nghĩa 2 DAG — hai metric khác nhau.
-        21 / 22 sau khi thêm bronze_sftp_files_dag (khoá new2, file source)."""
-        assert gen._airflow_dag_files(contract) == 21
-        assert gen._airflow_dag_objects(contract) == 22
+        22 / 23 sau khi thêm daily_demo_source."""
+        assert gen._airflow_dag_files(contract) == 22
+        assert gen._airflow_dag_objects(contract) == 23
 
     def test_collect_repo_metrics_fills_every_static_node(self, contract):
         collected = gen.collect_repo_metrics(contract)

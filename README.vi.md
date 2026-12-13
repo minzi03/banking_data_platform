@@ -77,6 +77,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 ## Đường CDC và đối soát
 
+[Bộ sinh dữ liệu hằng ngày](docs/DAILY_DEMO.md) bổ sung 23.000 giao dịch và 100 sự kiện QR mỗi ngày, có kiểm tra khi chạy lại.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

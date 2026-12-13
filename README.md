@@ -280,7 +280,7 @@ The [manifest](docs/evidence/metrics-manifest.yaml) distinguishes static invento
 | Kafka CDC topics           |             15 | 12 business tables and 3 heartbeat tables                                       |
 | Data contracts             |             34 | Governance contract YAMLs                                                       |
 | Data-quality check types   |              9 | Supported DQ rule categories                                                    |
-| Airflow DAG files          |             21 | Files defining at least one DAG (22 DAG objects — one file defines two)         |
+| Airflow DAG files          |             22 | Files defining at least one DAG (23 DAG objects — one file defines two)         |
 | Airflow DAGs loaded        |             22 | `airflow dags list` — zero import errors                                        |
 | Automated tests            |          1,518 | Last static scan on manifest commit: Python `def test_*` functions              |
 | Trino integration tests    |             34 | `def test_*` in the two modules the PR-blocking gate executes                    |
@@ -887,6 +887,8 @@ consolidation_watermark:
 
 ## Failure Recovery
 
+[Daily demo generator](docs/DAILY_DEMO.md) adds one ICT business day at a time, with replay protection in PostgreSQL and a separate QR stream.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:
@@ -1463,7 +1465,7 @@ Apache Airflow coordinates scheduled and job-oriented workflows.
 
 ```text
 Apache Airflow
-22 DAGs loaded (zero import errors)
+23 DAGs loaded (zero import errors)
 ```
 
 Representative responsibilities:
