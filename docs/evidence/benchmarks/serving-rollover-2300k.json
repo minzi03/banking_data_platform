@@ -1,0 +1,77 @@
+{
+  "baseline_commit": "a0356f8",
+  "runs": [
+    {
+      "day": "2026-12-13",
+      "transactions": 2300000,
+      "old_seconds": 45,
+      "serving_rows": 2540087,
+      "old_copied": 2540087,
+      "new_seconds": 29,
+      "new_copied": 2540087
+    },
+    {
+      "day": "2026-12-14",
+      "transactions": 2323000,
+      "old_seconds": 74,
+      "serving_rows": 2568994,
+      "old_copied": 2568994,
+      "new_seconds": 59,
+      "new_copied": 2568994
+    },
+    {
+      "day": "2026-12-15",
+      "transactions": 2346000,
+      "old_seconds": 77,
+      "serving_rows": 2593938,
+      "old_copied": 2593938,
+      "new_seconds": 42,
+      "new_copied": 2593938
+    },
+    {
+      "day": "2026-12-16",
+      "transactions": 2369000,
+      "old_seconds": 61,
+      "serving_rows": 2617871,
+      "old_copied": 2617871,
+      "new_seconds": 46,
+      "new_copied": 2617871
+    },
+    {
+      "day": "2026-12-17",
+      "transactions": 2392000,
+      "old_seconds": 66,
+      "serving_rows": 2642003,
+      "old_copied": 2642003,
+      "new_seconds": 60,
+      "new_copied": 2642003
+    },
+    {
+      "day": "2026-12-18",
+      "transactions": 2415000,
+      "old_seconds": 72,
+      "serving_rows": 2665885,
+      "old_copied": 2665885,
+      "new_seconds": 41,
+      "new_copied": 2665885
+    },
+    {
+      "day": "2026-12-19",
+      "transactions": 2438000,
+      "old_seconds": 62,
+      "serving_rows": 2689974,
+      "old_copied": 2689974,
+      "new_seconds": 37,
+      "new_copied": 2689974
+    },
+    {
+      "day": "2026-12-20",
+      "transactions": 2461000,
+      "old_seconds": 110,
+      "serving_rows": 2713931,
+      "old_copied": 2713931,
+      "new_seconds": 42,
+      "new_copied": 2713931
+    }
+  ]
+}

@@ -74,9 +74,13 @@ tables:
   # ---- Grain: khoá nghiệp vụ khác ----
   - name: loan_portfolio_risk_current
     key: [branch_code, product_code]
+  # Dedicated mirrors only. All rows change cob_dt on rollover.
+  # DELETE + COPY commit together without blocking ordinary SELECTs.
   - name: fraud_risk_txn_current
     key: [txn_id]
+    replace_day: true
   - name: aml_monitoring_current
     key: [txn_id]
+    replace_day: true
   - name: loan_delinquency_current
     key: [loan_id]

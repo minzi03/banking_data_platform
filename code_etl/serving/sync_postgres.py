@@ -3,7 +3,8 @@
 Use --full to reconcile existing targets after out-of-band changes.
 The default skips committed snapshots and applies key-level changes when
 Iceberg retains both versions. An expired or replaced base triggers a full
-comparison. Each target table and its watermark commit together.
+comparison. Selected full-day mirrors use MVCC DELETE and COPY on date advance.
+Each target table and its watermark commit together.
 """
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ def _definition(schema, keys):
     return names, ", ".join(f'"{name}" {dtype}' for name, dtype in columns)
 
 
-def _csv_copy(spark, df, conn, target, *, truncate_stmt=None):
+def _csv_copy(spark, df, conn, target, *, truncate_stmt=None, replace_stmt=None):
     """Use the existing pgJDBC driver, without collecting rows into Python."""
     jvm = spark._jvm
     if spark.sparkContext.master.startswith("local[") or spark.sparkContext.master == "local":
@@ -129,6 +130,15 @@ def _csv_copy(spark, df, conn, target, *, truncate_stmt=None):
         if truncate_stmt is not None:
             truncate_stmt.executeUpdate("SET LOCAL lock_timeout = '5s'")
             truncate_stmt.executeUpdate(f"TRUNCATE TABLE {target}")
+        elif replace_stmt is not None:
+            # Materialize first. Readers retain the old snapshot until commit.
+            replace_stmt.executeUpdate("SET LOCAL lock_timeout = '5s'")
+            replace_stmt.executeUpdate(f"LOCK TABLE {target} IN SHARE ROW EXCLUSIVE MODE")
+            # Recheck after locking: a newly added cascading FK must never
+            # turn a refresh into deletion of dependent rows.
+            if _first(replace_stmt, f"SELECT 1 FROM pg_constraint WHERE confrelid='{target}'::regclass"):
+                raise ValueError(f"{target}: referenced mirror, use --full")
+            replace_stmt.executeUpdate(f"DELETE FROM {target}")
         copy = conn.getCopyAPI()
         rows = 0
         for part in sorted(fs.listStatus(path), key=lambda f: f.getPath().getName()):
@@ -208,7 +218,7 @@ def _read_snapshot(spark, source, snapshot, day):
     )
 
 
-def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day):
+def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day, replace_day):
     # Serialize writers before looking up the source snapshot or the watermark.
     if _first(stmt, f"SELECT pg_try_advisory_xact_lock(hashtextextended('{target}', 0))") != "t":
         raise RuntimeError(f"{target} already has a writer")
@@ -231,10 +241,10 @@ def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day):
             WHERE target_name='{target}' AND relation_id='{target}'::regclass
               AND signature='{signature}' AND cob_dt=DATE '{day}'""",
         )
-    # Explicit maintenance-window option only. A matching earlier cursor
+    # A matching earlier cursor
     # proves the table was managed by this same mapping before rollover.
     rollover = False
-    if reload_day and exists and not full and last is None:
+    if (reload_day or replace_day) and exists and not full and last is None:
         rollover = bool(
             _first(
                 stmt,
@@ -274,12 +284,16 @@ def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day):
         # larger than shared_buffers. Keep small marts free of a shuffle.
         if total >= 1_000_000:
             frame = frame.orderBy(*keys)
-        copied = _csv_copy(spark, frame, conn, target, truncate_stmt=stmt)
+        if reload_day:
+            copied = _csv_copy(spark, frame, conn, target, truncate_stmt=stmt)
+            mode = "reload_day"
+        else:
+            copied = _csv_copy(spark, frame, conn, target, replace_stmt=stmt)
+            mode = "replace_day"
         actual = int(_first(stmt, f"SELECT count(*) FROM {target}"))
         if copied != total or actual != total:
             raise ValueError(f"{target}: expected {total}, copied {copied}, found {actual}")
         affected = copied
-        mode = "reload_day"
     else:
         mode = "delta" if delta else "reconcile"
         extra = ", __removed BOOLEAN NOT NULL" if delta else ""
@@ -313,7 +327,9 @@ def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day):
     return total
 
 
-def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full=False, reload_day=False):
+def upsert_table(
+    spark, source_table, target_table, keys, cob_dt, props, *, full=False, reload_day=False, replace_day=False
+):
     """Commit data and cursor together, one transaction per serving table."""
     day = date.fromisoformat(cob_dt).isoformat()
     for name in (source_table, target_table):
@@ -323,7 +339,7 @@ def upsert_table(spark, source_table, target_table, keys, cob_dt, props, *, full
     try:
         conn.setAutoCommit(False)
         stmt = conn.createStatement()
-        result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full, reload_day)
+        result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full, reload_day, replace_day)
         conn.commit()
         return result
     except Exception:
@@ -394,6 +410,7 @@ def main() -> int:
                     props,
                     full=args.full,
                     reload_day=args.reload_day,
+                    replace_day=spec.get("replace_day") is True,
                 )
                 return "synced" if rows else "unchanged"
             except Exception as exc:  # noqa: BLE001 — report all failures, then fail the task

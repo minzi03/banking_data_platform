@@ -144,7 +144,7 @@ def test_merge_changes_only_modified_rows_and_treats_tombstones_separately():
     assert "WHEN NOT MATCHED AND NOT s.__removed THEN INSERT" in sql
 
 
-def _run(answers, *, retained=True, total=2, copied=2, full=False, reload_day=False):
+def _run(answers, *, retained=True, total=2, copied=2, full=False, reload_day=False, replace_day=False):
     spark = MagicMock()
     conn = spark._sc._jvm.java.sql.DriverManager.getConnection.return_value
     stmt = conn.createStatement.return_value
@@ -168,6 +168,7 @@ def _run(answers, *, retained=True, total=2, copied=2, full=False, reload_day=Fa
                 {"user": "test", "password": "test"},
                 full=full,
                 reload_day=reload_day,
+                replace_day=replace_day,
             )
         except Exception:
             conn.rollback.assert_called_once()
@@ -235,6 +236,61 @@ def test_forced_or_expired_reconciliation_prunes_absent_rows(full):
 def test_abort_without_advancing_checkpoint(answers, kwargs, reason):
     with pytest.raises((ValueError, RuntimeError), match=reason):
         _run(answers, **kwargs)
+
+
+def test_day_replace_is_limited_to_the_two_transaction_mirrors():
+    config = _imod.load_config(_imod.CONFIG_FILE)
+    assert {spec["name"] for spec in config["tables"] if spec.get("replace_day")} == {
+        "aml_monitoring_current",
+        "fraud_risk_txn_current",
+    }
+
+
+def test_advancing_mirror_skips_staging_and_checks_both_counts():
+    _, sql, _, delta, copy = _run(["t", "x", None, "1", "2"], replace_day=True)
+    assert copy.call_args.args[3] == "serving.x"
+    assert copy.call_args.kwargs["replace_stmt"] is not None
+    assert not any("sync_rows" in query for query in sql)
+    delta.assert_not_called()
+    for copied, actual in [(1, "2"), (2, "1")]:
+        with pytest.raises(ValueError, match="expected"):
+            _run(["t", "x", None, "1", actual], copied=copied, replace_day=True)
+
+
+def test_explicit_modes_and_same_day_take_precedence_over_day_replace():
+    _, _, _, _, copy = _run(["t", "x", None, "1", "2"], replace_day=True, reload_day=True)
+    assert "truncate_stmt" in copy.call_args.kwargs
+    _, _, _, _, copy = _run(["t", "x", "101"], replace_day=True)
+    copy.assert_not_called()
+    _, _, _, delta, copy = _run(["t", "x", "100", "1", "2"], replace_day=True)
+    delta.assert_called_once()
+    assert copy.call_args.args[3] == "sync_rows"
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_replace_falls_back_for_full_or_missing_earlier_cursor(full):
+    _, sql, _, _, copy = _run(["t", "x"] + ([] if full else [None, None]) + ["1", "2"], replace_day=True, full=full)
+    assert copy.call_args.args[3] == "sync_rows"
+    assert any("FULL JOIN serving.x" in cmd for cmd in sql)
+
+
+@pytest.mark.parametrize("referenced", [False, True])
+def test_replace_locks_and_rechecks_foreign_keys_before_delete(referenced):
+    spark = MagicMock()
+    spark.sparkContext.master = "local[2]"
+    stmt = MagicMock()
+    conn = MagicMock()
+    with patch.object(_imod, "_first", return_value="1" if referenced else None):
+        if referenced:
+            with pytest.raises(ValueError, match="referenced mirror"):
+                _imod._csv_copy(spark, MagicMock(), conn, "serving.x", replace_stmt=stmt)
+            conn.getCopyAPI.assert_not_called()
+        else:
+            _imod._csv_copy(spark, MagicMock(), conn, "serving.x", replace_stmt=stmt)
+    statements = [c.args[0] for c in stmt.executeUpdate.call_args_list]
+    assert "LOCK TABLE serving.x IN SHARE ROW EXCLUSIVE MODE" in statements
+    assert ("DELETE FROM serving.x" in statements) is not referenced
+    assert not any("TRUNCATE" in cmd for cmd in statements)
 
 
 @pytest.mark.integration
