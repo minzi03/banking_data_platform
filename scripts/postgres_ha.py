@@ -40,7 +40,7 @@ OPTIONS = [
 
 
 def check_project(name):
-    if not re.fullmatch("bankdrha[a-z0-9]{2,16}", name):
+    if not re.fullmatch("bankdr(?:ha|chaos)[a-z0-9]{2,16}", name):
         raise ValueError("Use a fresh bankdrha... restore")
     return name
 
@@ -347,6 +347,10 @@ class Lab:
         ).splitlines() == list(SLOTS)
 
     def failover(self):
+        self.promote()
+        self.resume()
+
+    def promote(self, interrupt=None):
         info = self.state("ready")
         primary, standby, connect = json.loads(docker("inspect", self.primary, self.replica, self.connect))
         for node, vol in ((primary, self.volume), (standby, self.name + "_replica")):
@@ -366,7 +370,10 @@ class Lab:
         # Commit a final marker with synchronous remote flush, then cut power without a checkpoint.
         self.sql("INSERT INTO ha_drill.marker(id) VALUES ('last_ack')")
         incident = time.time()
-        docker("kill", primary["Id"])
+        if interrupt is None:
+            docker("kill", primary["Id"])
+        else:
+            interrupt(primary["Id"], incident)
         require(docker("inspect", "-f", "{{.State.Status}}", primary["Id"]) == "exited", "fenced primary")
         # Remove only this disposable container, retaining the original data volume.
         docker("rm", primary["Id"])
@@ -392,7 +399,6 @@ class Lab:
         atomic(self.path, info)
         print("Database RTO", info["rto"], flush=True)
         docker("restart", "-t", "5", self.connect)
-        self.resume()
 
     def resume(self):
         info = self.state("promoted")
@@ -428,7 +434,7 @@ class Lab:
         record("haquality", self.name, began, True, **result)
         print(result)
 
-    def rejoin(self):
+    def rejoin(self, *, publish=True):
         """Re-seed a clean standby on the promoted timeline. Never boot the stale primary."""
         self.state("drained")
         began = time.time()
@@ -485,7 +491,8 @@ touch /mnt/standby.signal""",
         )
         require(self.sql(COUNTS, self.replica) == "1200000|600000|500000", "standby counts")
         require(self.slots(), "upstream logical slots active")
-        record("rejoin", self.name, began, True)
+        if publish:
+            record("rejoin", self.name, began, True)
         print("Rejoin seconds", time.time() - began)
 
 

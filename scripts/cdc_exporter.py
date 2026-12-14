@@ -174,7 +174,18 @@ def slot_metrics(rows, prefix):
 def recovery_metrics(directory):
     """Read atomic, non-secret reports. Keep only the most recent drill per action."""
     lines = []
-    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin", "kafka", "storage"):
+    for action in (
+        "backup",
+        "restore",
+        "drill",
+        "failover",
+        "pitr",
+        "haquality",
+        "rejoin",
+        "kafka",
+        "storage",
+        "chaos",
+    ):
         latest = {}
         for path in directory.glob(f"*-{action}.json"):
             source = "main" if path.name.startswith("docker-") else "lab"
@@ -195,6 +206,11 @@ def recovery_metrics(directory):
                 ("reconciled", "reconciled"),
                 ("transactions", "transactions"),
                 ("cdc_ready", "cdc_ready_seconds"),
+                ("database", "database_seconds"),
+                ("standby", "standby_seconds"),
+                ("online", "online_seconds"),
+                ("redundancy", "redundancy_seconds"),
+                ("storage_probe", "storage_probe_seconds"),
                 ("drained", "drained_seconds"),
                 ("streams", "streams"),
                 ("objects", "objects_verified"),

@@ -126,7 +126,7 @@ class SevenStreams:
 
 class Cluster(SevenStreams):
     def __init__(self, name):
-        if not re.fullmatch("bankdrkafka[a-z0-9]{2,12}", name):
+        if not re.fullmatch("bankdr(?:kafka|chaos)[a-z0-9]{2,12}", name):
             raise ValueError("Expected bankdrkafka... isolated restore")
         self.name = name
         self.broker = name + "-kafka"
@@ -364,7 +364,7 @@ def ready(metadata, parts, live, preferred=False):
 def verify_target(node, project):
     labels = node["Config"]["Labels"]
     if (
-        not re.fullmatch("bankdrkafka[a-z0-9]{2,12}", project)
+        not re.fullmatch("bankdr(?:kafka|chaos)[a-z0-9]{2,12}", project)
         or labels.get("com.docker.compose.project") != project
         or labels.get("com.docker.compose.service") != "kafka"
         or not node["State"]["Running"]

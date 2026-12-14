@@ -915,6 +915,8 @@ consolidation_watermark:
 
 [Distributed MinIO and Iceberg recovery](docs/MINIO_HA.md) covers the four-node storage drill, write quorum, healing and snapshot rollback.
 
+[Combined recovery drill](docs/CHAOS_DRILL.md) measures CDC recovery and time to restore redundancy after losing a PostgreSQL primary, Kafka broker and MinIO node together.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

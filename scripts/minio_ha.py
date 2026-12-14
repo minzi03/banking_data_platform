@@ -56,7 +56,7 @@ class Storage(SevenStreams):
     bootstrap = "kafka:9092"
 
     def __init__(self, name):
-        if not re.fullmatch("bankdrs3[a-z0-9]{2,12}", name):
+        if not re.fullmatch("bankdr(?:s3|chaos)[a-z0-9]{2,12}", name):
             raise ValueError("Use a new bankdrs3... restore")
         self.name = name
         self.worker = name + "-spark-worker-1"
@@ -301,7 +301,7 @@ mc mirror --quiet --retry --max-workers 8 storage/lakehouse target/lakehouse >/d
 def verify_node(node, project, service):
     labels = node["Config"]["Labels"]
     if (
-        not re.fullmatch("bankdrs3[a-z0-9]{2,12}", project)
+        not re.fullmatch("bankdr(?:s3|chaos)[a-z0-9]{2,12}", project)
         or service not in STORES
         or labels.get("com.docker.compose.project") != project
         or labels.get("com.docker.compose.service") != service
