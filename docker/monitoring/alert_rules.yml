@@ -200,3 +200,22 @@ groups:
           severity: critical
         annotations:
           summary: 'Latest main backup is over one day old'
+      - alert: PostgresSyncReplicaMissing
+        expr: bank_pg_sync_enabled == 1 and bank_pg_sync_replicas == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'No synchronous standby is streaming'
+      - alert: PostgresArchiveFailure
+        expr: increase(bank_pg_archive_failures_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'PostgreSQL reported a WAL archival failure'
+      - alert: PostgresFailoverTargetExceeded
+        expr: bank_dr_rto_seconds{action="failover"} > 60 or bank_dr_rpo_seconds{action="failover"} > 5 or bank_dr_drained_seconds{action="failover"} > 60
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Database or CDC failover exceeded the drill target'

@@ -909,6 +909,8 @@ consolidation_watermark:
 
 [Docker backup and disaster recovery](docs/DISASTER_RECOVERY.md) covers isolated restore drills, checksum verification and recovery metrics.
 
+[PostgreSQL HA and CDC failover](docs/POSTGRES_HA.md) covers synchronous replication, point-in-time recovery and post-promotion validation in an isolated environment.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

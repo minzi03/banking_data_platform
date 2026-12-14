@@ -107,7 +107,24 @@ def wal_metrics():
                        safe_wal_size
                 FROM pg_replication_slots WHERE database=current_database() AND slot_type='logical'
             """)
-            return slot_metrics(cursor.fetchall(), os.environ.get("CDC_SLOT_PREFIX", "debezium_"))
+            lines = slot_metrics(cursor.fetchall(), os.environ.get("CDC_SLOT_PREFIX", "debezium_"))
+            cursor.execute("""
+                SELECT (current_setting('synchronous_standby_names') <> '')::int,
+                       count(*) FILTER (WHERE state='streaming' AND sync_state IN ('sync','quorum')),
+                       max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)),
+                       (current_setting('archive_mode') <> 'off')::int,
+                       (SELECT failed_count FROM pg_stat_archiver)
+                FROM pg_stat_replication WHERE pid NOT IN
+                  (SELECT active_pid FROM pg_replication_slots WHERE slot_type='logical' AND active_pid IS NOT NULL)
+            """)
+            for name, value in zip(
+                ("sync_enabled", "sync_replicas", "replay_lag_bytes", "archive_enabled", "archive_failures_total"),
+                cursor.fetchone(),
+                strict=True,
+            ):
+                if value is not None:
+                    lines.append(f"bank_pg_{name} {value}")
+            return lines
     finally:
         conn.close()
 
@@ -131,7 +148,7 @@ def slot_metrics(rows, prefix):
 def recovery_metrics(directory):
     """Read atomic, non-secret reports. Keep only the most recent drill per action."""
     lines = []
-    for action in ("backup", "restore", "drill"):
+    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin"):
         latest = {}
         for path in directory.glob(f"*-{action}.json"):
             source = "main" if path.name.startswith("docker-") else "lab"
@@ -151,6 +168,9 @@ def recovery_metrics(directory):
                 ("contracts", "contracts"),
                 ("reconciled", "reconciled"),
                 ("transactions", "transactions"),
+                ("cdc_ready", "cdc_ready_seconds"),
+                ("drained", "drained_seconds"),
+                ("streams", "streams"),
             ):
                 if key in report:
                     lines.append(f"bank_dr_{metric}{labels} {float(report[key])}")

@@ -88,8 +88,10 @@ def definition(project):
     return {"services": services, "volumes": volumes, "networks": {"isolated": {"internal": True}}}
 
 
-def start(project, names):
+def start(project, names, *, configure=None):
     cfg = definition(project)
+    if configure:
+        configure(cfg)
     if any(name not in cfg["services"] for name in names):
         raise ValueError("Unknown drill service")
     if "airflow-scheduler" in names:

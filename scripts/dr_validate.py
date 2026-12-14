@@ -23,7 +23,7 @@ def sql(project, db, query):
             project + "-postgres",
             "sh",
             "-ec",
-            'exec psql -X -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$1"',
+            'exec psql -X -v ON_ERROR_STOP=1 -At -U "${POSTGRES_USER:-banking_admin}" -d "$1"',
             "dr",
             db,
         ],
@@ -170,6 +170,12 @@ with create_app().app_context():
         ).splitlines()[-1]
     )
     require(len(lag["streams"]) == 7 and all(r["lag"] == 0 for r in lag["streams"].values()), "7 drained streams")
+    return validate_data(project, day, first, expected)
+
+
+def validate_data(project, day, first, expected):
+    """Re-run each original contract and the full reconciliation after a recovery."""
+    worker = project_name(project) + "-spark-worker-1"
     for layer in ("bronze", "silver", "gold", "serving"):
         spark(worker, "code_etl/shared/ops/contract_validation.py", "--cob_dt", day, "--layer", layer)
     totals = sql(

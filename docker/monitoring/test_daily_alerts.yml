@@ -148,3 +148,46 @@ tests:
       - eval_time: 4m
         alertname: RecoveryTargetExceeded
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'bank_pg_sync_enabled'
+        values: '0 1 1 1'
+      - series: 'bank_pg_sync_replicas'
+        values: '0 0 0 1'
+      - series: 'bank_pg_archive_failures_total'
+        values: '0 0 1 1'
+      - series: 'bank_dr_drained_seconds{action="failover",scope="lab"}'
+        values: '60 61 61 45'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: PostgresSyncReplicaMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PostgresSyncReplicaMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: 'No synchronous standby is streaming'
+      - eval_time: 3m
+        alertname: PostgresSyncReplicaMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PostgresArchiveFailure
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: 'PostgreSQL reported a WAL archival failure'
+      - eval_time: 2m
+        alertname: PostgresFailoverTargetExceeded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: failover
+              scope: lab
+            exp_annotations:
+              summary: 'Database or CDC failover exceeded the drill target'
+      - eval_time: 3m
+        alertname: PostgresFailoverTargetExceeded
+        exp_alerts: []
