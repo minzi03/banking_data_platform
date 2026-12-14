@@ -111,6 +111,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [TLS và mã hóa bản xuất](docs/ENCRYPTION_COMPLIANCE.md) mô tả luân chuyển chứng chỉ, thu thập audit, thời hạn lưu trữ và benchmark 2,3 triệu giao dịch.
 
+[Kiểm thử Airflow HA](docs/AIRFLOW_HA.md) đo chuyển giao lập lịch, phục hồi worker, gián đoạn Redis và định tuyến webserver trên bản sao cô lập.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

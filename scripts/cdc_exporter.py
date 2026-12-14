@@ -171,6 +171,20 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def airflow_ha_metrics(directory):
+    paths = list(directory.glob("bankdrair*-airflowha.json"))
+    if not paths:
+        return []
+    report = max((json.loads(path.read_text(encoding="utf-8")) for path in paths), key=lambda item: item["finished"])
+    fields = (
+        "dags tasks scheduler web worker1 redis normal base downstream elapsed transactions contracts checks reconciled"
+    )
+    return [
+        f"bank_airflow_ha_{key} {float(report[key])}"
+        for key in ["ok", "finished", *(fields.split() if report["ok"] else [])]
+    ]
+
+
 def compliance_metrics(directory):
     lines = []
     for action, fields in (
@@ -326,6 +340,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("airflow_ha", lambda: airflow_ha_metrics(Path("/dr"))))
         sources.append(("compliance", lambda: compliance_metrics(Path("/dr"))))
         sources.append(("governance", lambda: governance_metrics(Path("/dr"))))
         sources.append(("recovery", lambda: recovery_metrics(Path("/dr"))))

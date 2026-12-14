@@ -921,6 +921,8 @@ consolidation_watermark:
 
 [PostgreSQL TLS and encrypted exports](docs/ENCRYPTION_COMPLIANCE.md) covers certificate renewal, audit collection, retention review and the 2.3M-row benchmark.
 
+[Airflow HA drill](docs/AIRFLOW_HA.md) exercises dual schedulers, Celery workers, Redis interruption and webserver routing on an isolated restore.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:
