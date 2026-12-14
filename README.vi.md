@@ -8,6 +8,22 @@ Nền tảng lakehouse mô phỏng dữ liệu của một ngân hàng bán lẻ
 - **Phân tích merchant QR/POS.** Theo dõi doanh thu, số giao dịch, hoàn tiền, xếp hạng và giờ cao điểm. Đối soát dữ liệu giữa nguồn, batch, CDC và file settlement.
 - **Kiểm chứng dữ liệu.** Kiểm tra ngày chốt, khóa và grain của bảng, schema, chất lượng dữ liệu, quyền truy cập và khả năng khôi phục sau khi chạy lại.
 
+## Dashboard Superset
+
+Sáu dashboard sử dụng dữ liệu ngân hàng mô phỏng chốt ngày 13/12/2026. Nhấn vào ảnh để xem kích thước đầy đủ. [Hướng dẫn sử dụng](docs/SUPERSET.md)
+
+| Tổng quan điều hành | Khách hàng 360° |
+| :---: | :---: |
+| [![Tổng quan điều hành](docs/assets/superset/executive-summary.png)](docs/assets/superset/executive-summary.png) | [![Khách hàng 360°](docs/assets/superset/customer-360.png)](docs/assets/superset/customer-360.png) |
+
+| Danh mục tín dụng | Giao dịch tài khoản |
+| :---: | :---: |
+| [![Danh mục tín dụng](docs/assets/superset/loan-portfolio.png)](docs/assets/superset/loan-portfolio.png) | [![Giao dịch tài khoản](docs/assets/superset/transaction-analytics.png)](docs/assets/superset/transaction-analytics.png) |
+
+| Giám sát gian lận | Thanh toán QR/POS |
+| :---: | :---: |
+| [![Giám sát gian lận](docs/assets/superset/fraud-monitoring.png)](docs/assets/superset/fraud-monitoring.png) | [![Thanh toán QR/POS](docs/assets/superset/merchant-payments.png)](docs/assets/superset/merchant-payments.png) |
+
 ## Kiến trúc
 
 ```mermaid

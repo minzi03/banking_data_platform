@@ -67,6 +67,22 @@ Several defects surfaced not because a job crashed, but because a previously gre
 
 ---
 
+## Superset dashboards
+
+These six dashboards show simulated banking data as of 13 December 2026. Click an image for the full-size view. [Dashboard guide in Vietnamese](docs/SUPERSET.md)
+
+| Executive overview | Customer 360 |
+| :---: | :---: |
+| [![Executive overview](docs/assets/superset/executive-summary.png)](docs/assets/superset/executive-summary.png) | [![Customer 360](docs/assets/superset/customer-360.png)](docs/assets/superset/customer-360.png) |
+
+| Loan portfolio | Account transactions |
+| :---: | :---: |
+| [![Loan portfolio](docs/assets/superset/loan-portfolio.png)](docs/assets/superset/loan-portfolio.png) | [![Account transactions](docs/assets/superset/transaction-analytics.png)](docs/assets/superset/transaction-analytics.png) |
+
+| Fraud monitoring | Merchant QR/POS payments |
+| :---: | :---: |
+| [![Fraud monitoring](docs/assets/superset/fraud-monitoring.png)](docs/assets/superset/fraud-monitoring.png) | [![Merchant QR/POS payments](docs/assets/superset/merchant-payments.png)](docs/assets/superset/merchant-payments.png) |
+
 ## What is this project?
 
 **Banking Data Platform** is a production-like data engineering project that implements two complementary ingestion paths for banking workloads:
