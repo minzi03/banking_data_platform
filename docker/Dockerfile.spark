@@ -28,38 +28,29 @@ RUN mkdir -p /opt/spark/jars && \
     "https://jdbc.postgresql.org/download/postgresql-42.7.1.jar" \
     -o /opt/spark/jars/postgresql-42.7.1.jar
 
-# Install hadoop-aws and aws-java-sdk-bundle for S3A filesystem support
-RUN curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/3.3.4/hadoop-aws-3.3.4.jar" \
-    -o /opt/spark/jars/hadoop-aws-3.3.4.jar && \
-    curl -fSL \
-    "https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/1.12.262/aws-java-sdk-bundle-1.12.262.jar" \
-    -o /opt/spark/jars/aws-java-sdk-bundle-1.12.262.jar
-
-# Install Iceberg Spark runtime + AWS bundle for Spark 3.5
-# iceberg-aws-bundle contains AWS SDK v2 required by S3FileIO
-# Version 1.6.0 matches iceberg-rest catalog image
-RUN curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.6.0/iceberg-spark-runtime-3.5_2.12-1.6.0.jar" \
-    -o /opt/spark/jars/iceberg-spark-runtime-3.5_2.12-1.6.0.jar && \
-    curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-aws-bundle/1.6.0/iceberg-aws-bundle-1.6.0.jar" \
-    -o /opt/spark/jars/iceberg-aws-bundle-1.6.0.jar
-
-# Install Kafka connector JARs for CDC Structured Streaming
-# Required for Spark to read from Kafka topics (Debezium CDC)
-RUN curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.12/3.5.3/spark-sql-kafka-0-10_2.12-3.5.3.jar" \
-    -o /opt/spark/jars/spark-sql-kafka-0-10_2.12-3.5.3.jar && \
-    curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/spark/spark-token-provider-kafka-0-10_2.12/3.5.3/spark-token-provider-kafka-0-10_2.12-3.5.3.jar" \
-    -o /opt/spark/jars/spark-token-provider-kafka-0-10_2.12-3.5.3.jar && \
-    curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/kafka/kafka-clients/3.6.1/kafka-clients-3.6.1.jar" \
-    -o /opt/spark/jars/kafka-clients-3.6.1.jar && \
-    curl -fSL \
-    "https://repo1.maven.org/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar" \
-    -o /opt/spark/jars/commons-pool2-2.12.0.jar
+# Pin the exact Spark runtime JARs even if Central rate-limits a CI runner.
+RUN <<'INSTALL_JARS'
+set -eu
+fetch_jar() {
+    dest="/opt/spark/jars/${2##*/}"
+    for base in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+        if curl -fsSL --connect-timeout 10 --max-time 180 --retry 1 --retry-max-time 15 "$base/$2" -o "$dest"; then
+            echo "$1  $dest" | sha256sum -c -
+            return 0
+        fi
+    done
+    echo "Failed to fetch $2 from every mirror" >&2
+    exit 1
+}
+fetch_jar 53f9ae03c681a30a50aa17524bd9790ab596b28481858e54efd989a826ed3a4a org/apache/hadoop/hadoop-aws/3.3.4/hadoop-aws-3.3.4.jar
+fetch_jar 873fe7cf495126619997bec21c44de5d992544aea7e632fdc77adb1a0915bae5 com/amazonaws/aws-java-sdk-bundle/1.12.262/aws-java-sdk-bundle-1.12.262.jar
+fetch_jar f3d681f1d33ae6bedae6d984f6c95728f63040706492eb4ab88f063635a11c7e org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.6.0/iceberg-spark-runtime-3.5_2.12-1.6.0.jar
+fetch_jar d14a49ced66a20cbd30f73ebb379646248d784fc5cd49d7295d36524380330e3 org/apache/iceberg/iceberg-aws-bundle/1.6.0/iceberg-aws-bundle-1.6.0.jar
+fetch_jar 195a2bb70a614d75cf81530ead790b20d9c1e7d4ae5b424048d0e0c41c14dc9c org/apache/spark/spark-sql-kafka-0-10_2.12/3.5.3/spark-sql-kafka-0-10_2.12-3.5.3.jar
+fetch_jar bcdeb0839671c9032d07be21d19b02faaa556369a7b3ab1a568ce34071b6ce53 org/apache/spark/spark-token-provider-kafka-0-10_2.12/3.5.3/spark-token-provider-kafka-0-10_2.12-3.5.3.jar
+fetch_jar 62668fd9840f6d84fbf345bdbf245b1c160f51ccb42fc89211ecac789640b197 org/apache/kafka/kafka-clients/3.6.1/kafka-clients-3.6.1.jar
+fetch_jar 6d3bd18df8410f3e31b031aca582cc109342358a62a2759ebd0c4cdf30d06f8b org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar
+INSTALL_JARS
 
 # Install Python dependencies for ETL jobs
 COPY requirements-spark.txt /tmp/requirements-spark.txt
