@@ -19,7 +19,10 @@ def check(condition, label):
         raise ValueError(label)
 
 
-def pg(query, database="banking_db", denied=False):
+TLS_ENV = 'export PGHOST=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGSSLMODE=verify-full PGSSLROOTCERT="$PGDATA/banking-tls/server.crt"; '
+
+
+def pg(query, database="banking_db", denied=False, *, tls=None):
     result = subprocess.run(
         [
             "docker",
@@ -28,7 +31,12 @@ def pg(query, database="banking_db", denied=False):
             "banking-postgres",
             "sh",
             "-ec",
-            'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"',
+            (
+                TLS_ENV
+                if tls
+                else ('if test -f "$PGDATA/banking-tls/server.crt"; then ' + TLS_ENV + "fi; " if tls is None else "")
+            )
+            + 'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"',
             "report",
             database,
         ],

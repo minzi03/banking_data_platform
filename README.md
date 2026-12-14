@@ -919,6 +919,8 @@ consolidation_watermark:
 
 [Governed reporting](docs/GOVERNED_REPORTING.md) covers branch and risk access, column restrictions, auditing and paired PostgreSQL/Trino benchmarks.
 
+[PostgreSQL TLS and encrypted exports](docs/ENCRYPTION_COMPLIANCE.md) covers certificate renewal, audit collection, retention review and the 2.3M-row benchmark.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

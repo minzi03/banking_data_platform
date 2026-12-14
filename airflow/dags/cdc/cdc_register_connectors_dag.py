@@ -46,11 +46,13 @@ def register_connector(connector_name: str, config: dict):
         raise ValueError("CDC_DB_PASSWORD chưa đặt — Debezium cần mật khẩu của CDC_DB_USER (docker/.env)")
     """Register a single Debezium connector."""
     url = f"{DEBEZIUM_URL}/connectors/{connector_name}/config"
+    if os.getenv("BANK_PG_TLS") == "1":
+        config = {**config, "database.sslmode": "verify-full", "database.sslrootcert": "/etc/banking-ca/postgres.crt"}
     response = requests.put(url, json=config, headers={"Content-Type": "application/json"}, timeout=30)
     if response.status_code in [200, 201]:
         print(f"✓ Connector '{connector_name}' registered successfully")
     else:
-        raise Exception(f"Failed to register connector '{connector_name}': {response.status_code} {response.text}")
+        raise Exception(f"Failed to register connector '{connector_name}': {response.status_code}")
 
 
 def get_core_banking_config():

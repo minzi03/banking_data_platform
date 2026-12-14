@@ -1,0 +1,19 @@
+# Opt-in overlay for the Docker Desktop main stack. Provision the public certificate first.
+x-pg-env: &pg-env
+  PGSSLMODE: verify-full
+  PGSSLROOTCERT: /etc/banking-ca/postgres.crt
+  BANK_PG_TLS: "1"
+x-pg-client: &pg-client
+  volumes:
+    - ./secrets/reporting:/etc/banking-ca:ro
+  environment: *pg-env
+
+services:
+  airflow-webserver: *pg-client
+  airflow-scheduler: *pg-client
+  superset: *pg-client
+  iceberg-rest:
+    volumes:
+      - ./secrets/reporting:/etc/banking-ca:ro
+    environment:
+      CATALOG_URI: jdbc:postgresql://postgres:5432/${ICEBERG_DB}?sslmode=verify-full&sslrootcert=/etc/banking-ca/postgres.crt

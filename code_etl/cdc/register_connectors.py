@@ -48,7 +48,6 @@ def create_connector(url: str, connector_name: str, config: dict) -> bool:
             return True
         else:
             print(f"✗ Failed to create connector '{connector_name}': {response.status_code}")
-            print(f"  Response: {response.text}")
             return False
     except Exception as e:  # noqa: BLE001
         print(f"✗ Error creating connector '{connector_name}': {e}")
@@ -214,13 +213,18 @@ def main():
     # Dry run: print configs
     # =========================================================================
 
+    if os.getenv("BANK_PG_TLS") == "1":
+        for connector in connectors:
+            connector["config"].update(
+                {"database.sslmode": "verify-full", "database.sslrootcert": "/etc/banking-ca/postgres.crt"}
+            )
     if args.dry_run:
         print("=" * 80)
         print("DRY RUN — Connector Configurations")
         print("=" * 80)
         for connector in connectors:
             print(f"\n--- {connector['name']} ---")
-            print(json.dumps(connector["config"], indent=2))
+            print(json.dumps({**connector["config"], "database.password": "[redacted]"}, indent=2))
         return
 
     # =========================================================================

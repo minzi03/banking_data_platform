@@ -171,6 +171,21 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def compliance_metrics(directory):
+    lines = []
+    for action, fields in (
+        ("compliance", "tls expires events clear audit_time audit_due transaction_due"),
+        ("encryption", "rows size baseline encrypt verify"),
+    ):
+        path = directory / f"docker-{action}.json"
+        if not path.exists():
+            continue
+        report = json.loads(path.read_text(encoding="utf-8"))
+        for key in ["ok", "finished", *(fields.split() if report["ok"] else [])]:
+            lines.append(f"bank_{action}_{key} {float(report[key])}")
+    return lines
+
+
 def governance_metrics(directory):
     path = directory / "docker-governance.json"
     if not path.exists():
@@ -311,6 +326,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("compliance", lambda: compliance_metrics(Path("/dr"))))
         sources.append(("governance", lambda: governance_metrics(Path("/dr"))))
         sources.append(("recovery", lambda: recovery_metrics(Path("/dr"))))
         sources.extend([("airflow", daily_metrics.airflow_metrics), ("serving", daily_metrics.postgres_metrics)])

@@ -456,6 +456,9 @@ services:
     restart: unless-stopped
     image: debezium/connect:2.6
     container_name: banking-debezium
+    # Keep the public trust file available for connectors whose options persist in Kafka.
+    volumes:
+      - ./secrets/reporting:/etc/banking-ca:ro
     hostname: debezium
     profiles: ["streaming", "all"]
     depends_on:
