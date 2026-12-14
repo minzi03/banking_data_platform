@@ -179,3 +179,24 @@ groups:
           severity: critical
         annotations:
           summary: No successful CDC consolidation for 30 minutes
+      - alert: RecoveryOperationFailed
+        expr: bank_dr_success == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Recovery operation failed for {{ $labels.scope }} / {{ $labels.action }}'
+      - alert: RecoveryTargetExceeded
+        expr: bank_dr_rpo_seconds > 300 or bank_dr_rto_seconds > 1800
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Latest recovery drill exceeded the RPO or RTO target'
+      - alert: MainBackupStale
+        expr: time() - bank_dr_snapshot_seconds{scope="main",action="backup"} > 86400
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Latest main backup is over one day old'

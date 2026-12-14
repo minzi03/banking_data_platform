@@ -128,6 +128,35 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def recovery_metrics(directory):
+    """Read atomic, non-secret reports. Keep only the most recent drill per action."""
+    lines = []
+    for action in ("backup", "restore", "drill"):
+        latest = {}
+        for path in directory.glob(f"*-{action}.json"):
+            source = "main" if path.name.startswith("docker-") else "lab"
+            report = json.loads(path.read_text(encoding="utf8"))
+            if report["finished"] > latest.get(source, {}).get("finished", 0):
+                latest[source] = report
+        for source, report in latest.items():
+            labels = f'{{scope="{source}",action="{action}"}}'
+            lines.append(f"bank_dr_success{labels} {int(report['ok'])}")
+            lines.append(f"bank_dr_finished_seconds{labels} {report['finished']}")
+            lines.append(f"bank_dr_duration_seconds{labels} {report['finished'] - report['started']}")
+            for key, metric in (
+                ("size", "archive_bytes"),
+                ("snapshot", "snapshot_seconds"),
+                ("rpo", "rpo_seconds"),
+                ("rto", "rto_seconds"),
+                ("contracts", "contracts"),
+                ("reconciled", "reconciled"),
+                ("transactions", "transactions"),
+            ):
+                if key in report:
+                    lines.append(f"bank_dr_{metric}{labels} {float(report[key])}")
+    return lines
+
+
 def collect(configs, directory):
     now = time.time()
     topics = [c["topic"] for c in configs]
@@ -144,6 +173,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("recovery", lambda: recovery_metrics(Path("/dr"))))
         sources.extend([("airflow", daily_metrics.airflow_metrics), ("serving", daily_metrics.postgres_metrics)])
     for source, read in sources:
         try:

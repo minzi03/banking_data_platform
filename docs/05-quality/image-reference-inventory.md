@@ -27,7 +27,7 @@ The following references use explicit version tags but are not digest-pinned. Th
 | `mysql:8.0` | main |
 | `elasticsearch:8.12.0` | main |
 | `openmetadata/server:1.5.6` | main |
-| `ghcr.io/mlflow/mlflow:v2.16.0` | main |
+| `banking-mlflow:2.16.0` | main, built locally from `ghcr.io/mlflow/mlflow:v2.16.0` with PostgreSQL and S3 drivers for offline recovery |
 | `prom/prometheus:v2.51.0` | main |
 | `prom/alertmanager:v0.27.0` | main |
 | `grafana/grafana:10.4.0` | main |

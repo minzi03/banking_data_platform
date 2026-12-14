@@ -991,7 +991,8 @@ services:
 # =============================================================================
 
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.16.0
+    image: banking-mlflow:2.16.0
+    build: ./mlflow
     container_name: banking-mlflow
     hostname: mlflow
     profiles: ["apps", "ml", "all"]
@@ -1004,12 +1005,16 @@ services:
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD}
       - MLFLOW_TRACKING_URI=http://mlflow:5000
-    entrypoint: >
-      /bin/sh -c "pip install psycopg2-binary boto3 -q && mlflow server
-      --backend-store-uri postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
-      --default-artifact-root s3://${MINIO_BUCKET}/mlflow/artifacts
-      --host 0.0.0.0
-      --port 5000"
+    entrypoint: ["mlflow", "server"]
+    command:
+      - --backend-store-uri
+      - postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      - --default-artifact-root
+      - s3://${MINIO_BUCKET}/mlflow/artifacts
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
     mem_limit: 1024m
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health')\" || exit 1"]
@@ -1121,6 +1126,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
+      - ./.runtime/dr:/dr:ro
       - ../scripts/daily_metrics.py:/app/daily_metrics.py:ro
       - ../scripts/cdc_exporter.py:/app/cdc_exporter.py:ro
       - ../scripts/measure_cdc_lag.py:/app/measure_cdc_lag.py:ro

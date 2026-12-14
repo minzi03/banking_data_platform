@@ -116,3 +116,35 @@ tests:
       - eval_time: 50m
         alertname: DataFreshnessBreach
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'bank_dr_success{scope="lab",action="restore"}'
+        values: '0 0 0 1 1'
+      - series: 'bank_dr_rpo_seconds{scope="lab",action="drill"}'
+        values: '300 301 301 300 300'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RecoveryOperationFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              scope: lab
+              action: restore
+            exp_annotations:
+              summary: 'Recovery operation failed for lab / restore'
+      - eval_time: 2m
+        alertname: RecoveryTargetExceeded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              scope: lab
+              action: drill
+            exp_annotations:
+              summary: 'Latest recovery drill exceeded the RPO or RTO target'
+      - eval_time: 4m
+        alertname: RecoveryOperationFailed
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: RecoveryTargetExceeded
+        exp_alerts: []

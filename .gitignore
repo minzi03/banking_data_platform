@@ -87,3 +87,6 @@ td22_*.json
 
 # ── Agent / editor worktrees (local only) ────────────────────────────────────
 .claude/
+
+# Recovery drill reports (published as read-only metrics)
+/docker/.runtime/
