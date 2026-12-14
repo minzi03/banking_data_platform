@@ -923,6 +923,8 @@ consolidation_watermark:
 
 [Airflow HA drill](docs/AIRFLOW_HA.md) exercises dual schedulers, Celery workers, Redis interruption and webserver routing on an isolated restore.
 
+[Spark ETL benchmarks](docs/ETL_PERFORMANCE.md) compare Airflow runs on 2.3M transactions and stress-test Silver and Gold on the seven-day fixture.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

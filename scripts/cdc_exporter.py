@@ -171,6 +171,35 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def etl_metrics(directory):
+    lines = []
+    for mode in ("base", "tuned", "stress"):
+        paths = list(directory.glob(f"bankdrair*-etl{mode}.json"))
+        if not paths:
+            continue
+        reports = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
+        report = max(reports, key=lambda item: item["finished"])
+        fields = ["ok", "finished"]
+        if report["ok"]:
+            fields.extend(
+                [
+                    "seconds",
+                    "silver",
+                    "gold",
+                    "jobs",
+                    "applications",
+                    "transactions",
+                    "contracts",
+                    "checks",
+                    "reconciled",
+                ]
+            )
+            if mode != "stress":
+                fields.extend(["dags", "tasks", "bronze", "dbt", "serving", "downstream"])
+        lines.extend(f'bank_etl_{key}{{mode="{mode}"}} {float(report[key])}' for key in fields)
+    return lines
+
+
 def airflow_ha_metrics(directory):
     paths = list(directory.glob("bankdrair*-airflowha.json"))
     if not paths:
@@ -340,6 +369,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("etl_performance", lambda: etl_metrics(Path("/dr"))))
         sources.append(("airflow_ha", lambda: airflow_ha_metrics(Path("/dr"))))
         sources.append(("compliance", lambda: compliance_metrics(Path("/dr"))))
         sources.append(("governance", lambda: governance_metrics(Path("/dr"))))

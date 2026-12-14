@@ -27,7 +27,7 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg):
+def configure(cfg, *, batched=False):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
     cfg["volumes"]["dispatch"] = {}
@@ -59,6 +59,7 @@ def configure(cfg):
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_ETL_BATCHED"] = "1" if batched else "0"
         env.update(
             AIRFLOW__CORE__EXECUTOR="CeleryExecutor",
             AIRFLOW__CELERY__BROKER_URL="redis://redis:6379/0",
@@ -94,7 +95,7 @@ def configure(cfg):
         add(name, s)
 
 
-def setup(p):
+def setup(p, *, batched=False):
     project(p)
     require(
         not inventory(p)
@@ -109,10 +110,10 @@ def setup(p):
     }
     require(len(restore_ids) == 1 and bool(re.fullmatch("[a-f0-9]{32}", restore_ids.pop())), "matched backup volumes")
     start(p, ["postgres", "minio", "spark-master", "sftp", "iceberg-rest", "trino"])
-    services(p)
+    services(p, batched=batched)
 
 
-def services(p):
+def services(p, *, batched=False):
     project(p)
     require(
         sql(p, "airflow", "select count(*) from dag_run where state in ('queued','running')") == "0", "idle metadata"
@@ -124,7 +125,7 @@ def services(p):
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
     start(p, ["spark-worker-1", "dbt", "redis"], configure=configure)
     docker("exec", "-d", p + "-spark-worker-1", "python3", "/adapter.py", "serve", "banking-spark-worker-1")
-    start(p, APPS, configure=configure)
+    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched))
     start(p, ["gateway"], configure=configure)
     until(lambda: heartbeat(p) and health(p), "HA processes ready")
     until(lambda: metadata(p, "select count(*) from import_error") == "0", "DAG imports")

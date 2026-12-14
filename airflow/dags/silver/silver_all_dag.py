@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+from spark_batches import BATCHED, command, groups
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -89,7 +90,7 @@ dag = DAG(
     # Một lượt mỗi lúc: hai lượt cùng cob_dt (unpause tạo lượt theo lịch + trigger tay)
     # cùng overwritePartitions / MERGE SCD2 một bảng (đo 2026-09-30).
     max_active_runs=1,
-    max_active_tasks=1,
+    max_active_tasks=2 if BATCHED else 1,
     tags=["silver", "all", "production"],
 )
 
@@ -111,45 +112,61 @@ with TaskGroup("check_bronze", dag=dag) as check_bronze:
 
 # ── 3. Dim jobs ──────────────────────────────────────────────────────────────
 with TaskGroup("dims", dag=dag) as dims_group:
-    for table_name, script, config_file in DIM_JOBS:
-        app = f"{SILVER_BASE_JOB}/{script}"
-        cfg = f"{SILVER_BASE}/{config_file}"
-        cmd = (
-            f"/usr/bin/docker exec banking-spark-worker-1 "
-            f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-            f"--conf spark.driver.memory=512m "
-            f"--conf spark.executor.memory=768m "
-            f"--conf spark.executor.cores=1 "
-            f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
-        )
-        BashOperator(
-            task_id=f"run_{table_name}",
-            bash_command=cmd,
-            dag=dag,
-        )
+    if BATCHED:
+        for index, batch in enumerate(groups(DIM_JOBS)):
+            BashOperator(
+                task_id=f"batch_{index}",
+                bash_command=command("silver", batch, DATA_COB_DT),
+                dag=dag,
+            )
+    else:
+        for table_name, script, config_file in DIM_JOBS:
+            app = f"{SILVER_BASE_JOB}/{script}"
+            cfg = f"{SILVER_BASE}/{config_file}"
+            cmd = (
+                f"/usr/bin/docker exec banking-spark-worker-1 "
+                f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
+                f"--conf spark.driver.memory=512m "
+                f"--conf spark.executor.memory=768m "
+                f"--conf spark.executor.cores=1 "
+                f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
+            )
+            BashOperator(
+                task_id=f"run_{table_name}",
+                bash_command=cmd,
+                dag=dag,
+            )
 
 # ── 4. Fact jobs ─────────────────────────────────────────────────────────────
 with TaskGroup("facts", dag=dag) as facts_group:
-    for table_name, script, config_file in FACT_JOBS:
-        app = f"{SILVER_BASE_JOB}/{script}"
-        cfg = f"{SILVER_BASE}/{config_file}"
-        cmd = (
-            f"/usr/bin/docker exec banking-spark-worker-1 "
-            f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-            f"--conf spark.driver.memory=512m "
-            f"--conf spark.executor.memory=768m "
-            f"--conf spark.executor.cores=1 "
-            f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
-        )
-        # ADR-0018: fact incremental nhận conf backfill_from ở lần nạp đầu.
-        local = yaml.safe_load((LOCAL_SILVER / config_file).read_text(encoding="utf-8"))
-        if (local.get("job") or {}).get("incremental"):
-            cmd += f" {BACKFILL_FROM_ARG}"
-        BashOperator(
-            task_id=f"run_{table_name}",
-            bash_command=cmd,
-            dag=dag,
-        )
+    if BATCHED:
+        for index, batch in enumerate(groups(FACT_JOBS)):
+            BashOperator(
+                task_id=f"batch_{index}",
+                bash_command=command("silver", batch, DATA_COB_DT, BACKFILL_FROM_ARG),
+                dag=dag,
+            )
+    else:
+        for table_name, script, config_file in FACT_JOBS:
+            app = f"{SILVER_BASE_JOB}/{script}"
+            cfg = f"{SILVER_BASE}/{config_file}"
+            cmd = (
+                f"/usr/bin/docker exec banking-spark-worker-1 "
+                f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
+                f"--conf spark.driver.memory=512m "
+                f"--conf spark.executor.memory=768m "
+                f"--conf spark.executor.cores=1 "
+                f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
+            )
+            # ADR-0018: fact incremental nhận conf backfill_from ở lần nạp đầu.
+            local = yaml.safe_load((LOCAL_SILVER / config_file).read_text(encoding="utf-8"))
+            if (local.get("job") or {}).get("incremental"):
+                cmd += f" {BACKFILL_FROM_ARG}"
+            BashOperator(
+                task_id=f"run_{table_name}",
+                bash_command=cmd,
+                dag=dag,
+            )
 
 # ── 5. Cờ end ────────────────────────────────────────────────────────────────
 dag_end = make_end_flag_task("dag_end", DAG_ID, "silver", dag, cob_dt=DATA_COB_DT)

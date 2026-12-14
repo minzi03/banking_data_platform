@@ -178,6 +178,12 @@ def validate_data(project, day, first, expected):
     worker = project_name(project) + "-spark-worker-1"
     for layer in ("bronze", "silver", "gold", "serving"):
         spark(worker, "code_etl/shared/ops/contract_validation.py", "--cob_dt", day, "--layer", layer)
+    return verify_results(project, day, first, expected)
+
+
+def verify_results(project, day, first, expected):
+    """Check the original contract log and rerun full reconciliation."""
+    worker = project_name(project) + "-spark-worker-1"
     totals = sql(
         project,
         "banking_db",

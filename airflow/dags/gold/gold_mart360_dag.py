@@ -13,6 +13,7 @@ from datetime import timedelta
 
 from cob_dt import COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+from spark_batches import BATCHED, command, groups
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -85,7 +86,7 @@ dag = DAG(
     # Một lượt mỗi lúc: hai lượt cùng cob_dt (unpause tạo lượt theo lịch + trigger tay)
     # cùng overwritePartitions / MERGE SCD2 một bảng (đo 2026-09-30).
     max_active_runs=1,
-    max_active_tasks=1,
+    max_active_tasks=2 if BATCHED else 1,
     tags=["gold", "all", "production"],
 )
 
@@ -105,41 +106,57 @@ check_silver = SqlSensor(
 
 # ── 3. Phase 1: Independent jobs ────────────────────────────────────────────
 with TaskGroup("phase1_independent", dag=dag) as phase1_group:
-    for table_name, config_file in PHASE1_JOBS:
-        app = f"{GOLD_BASE_JOB}/gold_job.py"
-        cfg = f"{GOLD_BASE}/{config_file}"
-        cmd = (
-            f"/usr/bin/docker exec banking-spark-worker-1 "
-            f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-            f"--conf spark.driver.memory=512m "
-            f"--conf spark.executor.memory=768m "
-            f"--conf spark.executor.cores=1 "
-            f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
-        )
-        BashOperator(
-            task_id=f"run_{table_name}",
-            bash_command=cmd,
-            dag=dag,
-        )
+    if BATCHED:
+        for index, batch in enumerate(groups([(table, "gold_job.py", cfg) for table, cfg in PHASE1_JOBS])):
+            BashOperator(
+                task_id=f"batch_{index}",
+                bash_command=command("gold", batch, DATA_COB_DT),
+                dag=dag,
+            )
+    else:
+        for table_name, config_file in PHASE1_JOBS:
+            app = f"{GOLD_BASE_JOB}/gold_job.py"
+            cfg = f"{GOLD_BASE}/{config_file}"
+            cmd = (
+                f"/usr/bin/docker exec banking-spark-worker-1 "
+                f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
+                f"--conf spark.driver.memory=512m "
+                f"--conf spark.executor.memory=768m "
+                f"--conf spark.executor.cores=1 "
+                f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
+            )
+            BashOperator(
+                task_id=f"run_{table_name}",
+                bash_command=cmd,
+                dag=dag,
+            )
 
 # ── 4. Phase 2: campaign_target (depends on Phase 1) ───────────────────────
 with TaskGroup("phase2_dependent", dag=dag) as phase2_group:
-    for table_name, config_file in PHASE2_JOBS:
-        app = f"{GOLD_BASE_JOB}/gold_job.py"
-        cfg = f"{GOLD_BASE}/{config_file}"
-        cmd = (
-            f"/usr/bin/docker exec banking-spark-worker-1 "
-            f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-            f"--conf spark.driver.memory=512m "
-            f"--conf spark.executor.memory=768m "
-            f"--conf spark.executor.cores=1 "
-            f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
-        )
-        BashOperator(
-            task_id=f"run_{table_name}",
-            bash_command=cmd,
-            dag=dag,
-        )
+    if BATCHED:
+        for index, batch in enumerate(groups([(table, "gold_job.py", cfg) for table, cfg in PHASE2_JOBS])):
+            BashOperator(
+                task_id=f"batch_{index}",
+                bash_command=command("gold", batch, DATA_COB_DT),
+                dag=dag,
+            )
+    else:
+        for table_name, config_file in PHASE2_JOBS:
+            app = f"{GOLD_BASE_JOB}/gold_job.py"
+            cfg = f"{GOLD_BASE}/{config_file}"
+            cmd = (
+                f"/usr/bin/docker exec banking-spark-worker-1 "
+                f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
+                f"--conf spark.driver.memory=512m "
+                f"--conf spark.executor.memory=768m "
+                f"--conf spark.executor.cores=1 "
+                f"{app} --config {cfg} --cob_dt {DATA_COB_DT}"
+            )
+            BashOperator(
+                task_id=f"run_{table_name}",
+                bash_command=cmd,
+                dag=dag,
+            )
 
 # ── 5. Cờ end ────────────────────────────────────────────────────────────────
 dag_end = make_end_flag_task("dag_end", DAG_ID, "gold", dag, cob_dt=DATA_COB_DT)
