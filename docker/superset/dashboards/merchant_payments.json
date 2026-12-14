@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "slug": "merchant-payments",
+  "label": "QR / POS",
+  "title": "Thanh toán QR / POS",
+  "caption": "Doanh thu và số giao dịch thành công chỉ tính trạng thái SUCCESS. Lượt QR và POS gồm mọi trạng thái.",
+  "source": "merchant_daily_summary_current",
+  "sql": "SELECT merchant_id, merchant_category, city, risk_category, CAST(txn_date AS date) AS business_day, txn_count, gross_amount, qr_count, pos_count, CAST(cob_dt AS varchar) AS snapshot_day FROM iceberg.serving.merchant_daily_summary_current",
+  "fields": "merchant_category city risk_category",
+  "nums": "merchant_id txn_count gross_amount qr_count pos_count",
+  "dates": "business_day",
+  "filters": [
+    "merchant_category",
+    "city",
+    "risk_category"
+  ],
+  "charts": [
+    [
+      "Điểm bán",
+      "count(distinct merchant_id)",
+      ",.0f"
+    ],
+    [
+      "Giao dịch thành công",
+      "sum(txn_count)",
+      ",.0f"
+    ],
+    [
+      "Doanh thu · triệu ₫",
+      "sum(gross_amount)/1e6",
+      ",.1f"
+    ],
+    [
+      "Lượt QR / POS",
+      "sum(qr_count) + sum(pos_count)",
+      ",.0f"
+    ],
+    [
+      "bar",
+      "Doanh thu theo ngành · Top 10",
+      "merchant_category",
+      [
+        [
+          "Doanh thu · triệu ₫",
+          "sum(gross_amount)/1e6",
+          ",.1f"
+        ]
+      ],
+      10
+    ],
+    [
+      "pie",
+      "Điểm bán theo rủi ro",
+      "risk_category",
+      [
+        [
+          "Điểm bán",
+          "count(distinct merchant_id)",
+          ",.0f"
+        ]
+      ]
+    ],
+    [
+      "bar",
+      "Doanh thu theo thành phố",
+      "city",
+      [
+        [
+          "Doanh thu · triệu ₫",
+          "sum(gross_amount)/1e6",
+          ",.1f"
+        ]
+      ],
+      10
+    ],
+    [
+      "table",
+      "Kết quả theo ngày",
+      "business_day",
+      [
+        [
+          "Doanh thu · triệu ₫",
+          "sum(gross_amount)/1e6",
+          ",.1f"
+        ],
+        [
+          "Thành công",
+          "sum(txn_count)",
+          ",.0f"
+        ],
+        [
+          "Lượt QR",
+          "sum(qr_count)",
+          ",.0f"
+        ],
+        [
+          "Lượt POS",
+          "sum(pos_count)",
+          ",.0f"
+        ]
+      ]
+    ]
+  ]
+}

@@ -6,7 +6,6 @@ Called by init.sh during first startup.
 
 import logging
 import os
-import time
 from urllib.parse import quote
 
 logging.basicConfig(level=logging.INFO)
@@ -64,17 +63,10 @@ def add_trino_connection():
                 os.environ.get("TRINO_USER", "superset"),
                 bool(os.environ.get("TRINO_PASSWORD")),
             )
-    except ImportError:
-        logger.warning("Could not import Superset modules. Connection will need to be configured via UI.")
-    except Exception as e:
-        logger.error(f"Failed to add Trino connection: {e}")
-        logger.info("You can manually add Trino connection via Superset UI:")
-        logger.info("  1. Go to Settings > Database Connections")
-        logger.info("  2. Click + Database")
-        logger.info("  3. Select Trino")
-        logger.info("  4. Host: trino, Port: 8443 (HTTPS, có mật khẩu) hoặc 8080, Database: iceberg")
+    except Exception:
+        logger.error("Could not provision the Trino connection")
+        raise
 
 
 if __name__ == "__main__":
-    time.sleep(5)
     add_trino_connection()

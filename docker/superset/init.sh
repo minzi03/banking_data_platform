@@ -32,15 +32,15 @@ superset init
 
 # ── Step 4: Add Trino database connection ───────────────────────────────────
 echo "[4/5] Adding Trino database connection..."
-python /app/docker/superset/add_trino_connection.py || echo "Trino connection setup skipped (will configure via UI)."
+python /app/docker/superset/add_trino_connection.py
 
 # ── Step 5: Import dashboards ──────────────────────────────────────────────
 echo "[5/5] Importing dashboards..."
-python /app/docker/superset/import_dashboards.py || echo "Dashboard import skipped (import manually via UI)."
+python /app/docker/superset/import_dashboards.py
 
 echo "============================================="
 echo " Superset Init Complete!"
 echo " UI: http://localhost:8088"
 echo " Login: admin / SUPERSET_ADMIN_PASSWORD (docker/.env)"
-echo " Dashboards: 5 pre-built (Loan, Customer 360, Transaction, Fraud, Executive)"
+echo " Dashboards: 6 dashboards, 48 charts (Executive, Customer 360, Loan, Transaction, Fraud, QR/POS)"
 echo "============================================="

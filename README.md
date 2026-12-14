@@ -1,6 +1,6 @@
 # Banking Data Platform
 
-[Tiếng Việt](README.vi.md)
+[Tiếng Việt](README.vi.md) · [Superset dashboards](docs/SUPERSET.md)
 
 <p align="center">
   <strong>End-to-End Batch & Near-Real-Time Lakehouse Architecture for Banking Analytics</strong>

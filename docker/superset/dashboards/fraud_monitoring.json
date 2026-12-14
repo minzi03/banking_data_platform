@@ -1,55 +1,99 @@
 {
-  "dashboard_title": "Fraud Monitoring",
+  "version": 1,
   "slug": "fraud-monitoring",
-  "published": true,
-  "position_json": {
-    "DASHBOARD_VERSION_KEY": "v2",
-    "ROOT_ID": { "type": "ROOT", "id": "ROOT_ID", "children": ["GRID_ID"] },
-    "GRID_ID": { "type": "GRID", "id": "GRID_ID", "children": ["ROW-1", "ROW-2"], "parents": ["ROOT_ID"] },
-    "HEADER_ID": { "type": "HEADER", "id": "HEADER_ID", "meta": { "text": "Fraud Monitoring" } },
-    "ROW-1": {
-      "type": "ROW", "id": "ROW-1",
-      "children": ["BIG-FRAUD-RATE", "BIG-FRAUD-COUNT", "BIG-FRAUD-AMOUNT"],
-      "parents": ["ROOT_ID", "GRID_ID"],
-      "meta": { "background": "BACKGROUND_TRANSPARENT" }
-    },
-    "ROW-2": {
-      "type": "ROW", "id": "ROW-2",
-      "children": ["CHART-FRAUD-REASON", "CHART-FRAUD-LOCATION", "CHART-FRAUD-TREND"],
-      "parents": ["ROOT_ID", "GRID_ID"],
-      "meta": { "background": "BACKGROUND_TRANSPARENT" }
-    },
-    "BIG-FRAUD-RATE": {
-      "type": "CHART", "id": "BIG-FRAUD-RATE",
-      "meta": { "width": 8, "height": 30, "chartName": "Fraud Rate (%)" }
-    },
-    "BIG-FRAUD-COUNT": {
-      "type": "CHART", "id": "BIG-FRAUD-COUNT",
-      "meta": { "width": 8, "height": 30, "chartName": "Total Fraud Transactions" }
-    },
-    "BIG-FRAUD-AMOUNT": {
-      "type": "CHART", "id": "BIG-FRAUD-AMOUNT",
-      "meta": { "width": 8, "height": 30, "chartName": "Total Fraud Amount" }
-    },
-    "CHART-FRAUD-REASON": {
-      "type": "CHART", "id": "CHART-FRAUD-REASON",
-      "meta": { "width": 8, "height": 50, "chartName": "Top Fraud Reasons" }
-    },
-    "CHART-FRAUD-LOCATION": {
-      "type": "CHART", "id": "CHART-FRAUD-LOCATION",
-      "meta": { "width": 8, "height": 50, "chartName": "Fraud by Location" }
-    },
-    "CHART-FRAUD-TREND": {
-      "type": "CHART", "id": "CHART-FRAUD-TREND",
-      "meta": { "width": 8, "height": 50, "chartName": "Fraud Trend (Monthly)" }
-    }
-  },
-  "json_metadata": {
-    "timed_refresh_immune_slices": [],
-    "expanded_slices": {},
-    "refresh_frequency": 300,
-    "color_scheme": "supersetColors",
-    "cross_filters_enabled": true
-  },
-  "description": "Real-time fraud monitoring: fraud rate, top reasons, geographic distribution, and trend analysis."
+  "label": "Gian lận",
+  "title": "Giám sát gian lận",
+  "caption": "Phân biệt nhãn gian lận thực tế trong dữ liệu mô phỏng với cờ bất thường do quy tắc phát hiện.",
+  "source": "fraud_risk_txn_current",
+  "sql": "SELECT CAST(at_timezone(txn_date,'Asia/Ho_Chi_Minh') AS date) AS business_day, channel, customer_segment, txn_type, CASE debit_credit WHEN 'D' THEN 'Ghi nợ' WHEN 'C' THEN 'Ghi có' ELSE 'Khác' END AS flow, CASE risk_level WHEN 0 THEN '0 · Thấp' WHEN 1 THEN '1 · Vừa' WHEN 2 THEN '2 · Cao' WHEN 3 THEN '3 · Rất cao' ELSE 'Chưa rõ' END AS risk_band, txn_amount, is_fraud, anomaly_flag, night_flag, high_amount_flag, CAST(cob_dt AS varchar) AS snapshot_day FROM iceberg.serving.fraud_risk_txn_current",
+  "fields": "channel customer_segment txn_type flow risk_band",
+  "nums": "txn_amount is_fraud anomaly_flag night_flag high_amount_flag",
+  "dates": "business_day",
+  "filters": [
+    "channel",
+    "customer_segment",
+    "risk_band"
+  ],
+  "charts": [
+    [
+      "Gian lận",
+      "sum(is_fraud)",
+      ",.0f"
+    ],
+    [
+      "Tỷ lệ gian lận",
+      "avg(cast(is_fraud as double))",
+      ".3%"
+    ],
+    [
+      "Giá trị liên quan · triệu ₫",
+      "sum(if(is_fraud=1,txn_amount,0))/1e6",
+      ",.1f"
+    ],
+    [
+      "Cờ bất thường",
+      "sum(anomaly_flag)",
+      ",.0f"
+    ],
+    [
+      "line",
+      "Giao dịch gian lận theo tháng",
+      "business_day",
+      [
+        [
+          "Gian lận",
+          "sum(is_fraud)",
+          ",.0f"
+        ]
+      ],
+      "P1M"
+    ],
+    [
+      "pie",
+      "Gian lận theo kênh",
+      "channel",
+      [
+        [
+          "Gian lận",
+          "sum(is_fraud)",
+          ",.0f"
+        ]
+      ]
+    ],
+    [
+      "bar",
+      "Tỷ lệ gian lận theo phân khúc",
+      "customer_segment",
+      [
+        [
+          "Tỷ lệ",
+          "avg(cast(is_fraud as double))",
+          ".3%"
+        ]
+      ],
+      10
+    ],
+    [
+      "table",
+      "Đối chiếu nhãn theo mức rủi ro",
+      "risk_band",
+      [
+        [
+          "Giao dịch",
+          "count(*)",
+          ",.0f"
+        ],
+        [
+          "Gian lận",
+          "sum(is_fraud)",
+          ",.0f"
+        ],
+        [
+          "Tỷ lệ",
+          "avg(cast(is_fraud as double))",
+          ".3%"
+        ]
+      ]
+    ]
+  ]
 }

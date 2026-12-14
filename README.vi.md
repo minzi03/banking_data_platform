@@ -1,6 +1,6 @@
 # Banking Data Platform
 
-[English](README.md) · [Sơ đồ kiến trúc](ARCHITECTURE.md) · [Hướng dẫn demo](DEMO_GUIDE.md) · [Vận hành](RUNBOOK.md)
+[English](README.md) · [Sơ đồ kiến trúc](ARCHITECTURE.md) · [Hướng dẫn demo](DEMO_GUIDE.md) · [Vận hành](RUNBOOK.md) · [Dashboard Superset](docs/SUPERSET.md)
 
 Nền tảng lakehouse mô phỏng dữ liệu của một ngân hàng bán lẻ Việt Nam. Dự án dùng dữ liệu giả lập để triển khai xử lý theo ngày chốt sổ, thu thập thay đổi gần thời gian thực, công bố dữ liệu phân tích và đối soát giữa các đường xử lý.
 
