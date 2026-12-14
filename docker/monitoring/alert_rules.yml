@@ -240,3 +240,17 @@ groups:
           severity: critical
         annotations:
           summary: 'Kafka cluster metadata unavailable'
+      - alert: MinioQuorumUnavailable
+        expr: bank_minio_available == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'MinIO {{ $labels.operation }} quorum unavailable'
+      - alert: MinioHealthProbeFailed
+        expr: cdc_collector_up{source="storage"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'MinIO health endpoints unreachable'

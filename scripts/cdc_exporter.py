@@ -174,7 +174,7 @@ def slot_metrics(rows, prefix):
 def recovery_metrics(directory):
     """Read atomic, non-secret reports. Keep only the most recent drill per action."""
     lines = []
-    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin", "kafka"):
+    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin", "kafka", "storage"):
         latest = {}
         for path in directory.glob(f"*-{action}.json"):
             source = "main" if path.name.startswith("docker-") else "lab"
@@ -197,6 +197,21 @@ def recovery_metrics(directory):
                 ("cdc_ready", "cdc_ready_seconds"),
                 ("drained", "drained_seconds"),
                 ("streams", "streams"),
+                ("objects", "objects_verified"),
+                ("heal", "heal_seconds"),
+                ("rollback", "rollback_verified"),
+                ("quorum", "quorum_verified"),
+                ("tables", "tables"),
+                ("files", "data_files"),
+                ("snapshots", "snapshots"),
+                ("manifests", "manifests"),
+                ("healthy_query", "healthy_query_seconds"),
+                ("degraded_query", "degraded_query_seconds"),
+                *(
+                    (f"{state}_{op}", f"{state}_{op}_mib_per_second")
+                    for state in ("standalone", "healthy", "degraded")
+                    for op in ("read", "write")
+                ),
                 ("election", "election_seconds"),
                 ("rejoin", "rejoin_seconds"),
                 ("throughput", "events_per_second"),
@@ -212,6 +227,29 @@ def recovery_metrics(directory):
     return lines
 
 
+def storage_health():
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    lines = []
+    for op, suffix in (("read", "/read"), ("write", "")):
+        request = Request("http://minio:9000/minio/health/cluster" + suffix, method="HEAD")
+        try:
+            with urlopen(request, timeout=3) as response:
+                status = response.status
+                headers = response.headers
+        except HTTPError as exc:
+            if exc.code != 503:
+                raise
+            status, headers = exc.code, exc.headers
+            exc.close()
+        lines.append(f'bank_minio_available{{operation="{op}"}} {int(status == 200)}')
+        threshold = headers.get("X-Minio-" + op.title() + "-Quorum")
+        if threshold is not None:
+            lines.append(f'bank_minio_required_drives{{operation="{op}"}} {int(threshold)}')
+    return lines
+
+
 def collect(configs, directory):
     now = time.time()
     topics = [c["topic"] for c in configs]
@@ -222,6 +260,7 @@ def collect(configs, directory):
         ("spark", lambda: progress_metrics(directory, topics, now)),
         ("kafka", lambda: kafka_metrics(configs)),
         ("kafka_cluster", cluster_metrics),
+        ("storage", storage_health),
         ("postgres", wal_metrics),
     ]
     if os.getenv("BANK_DAILY_METRICS") == "1":

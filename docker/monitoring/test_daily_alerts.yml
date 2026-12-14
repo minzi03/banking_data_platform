@@ -225,3 +225,31 @@ tests:
       - eval_time: 3m
         alertname: KafkaReplicationDegraded
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'bank_minio_available{operation="read"}'
+        values: '1 1 1 1'
+      - series: 'bank_minio_available{operation="write"}'
+        values: '1 0 0 1'
+      - series: 'cdc_collector_up{source="storage"}'
+        values: '0 0 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MinioQuorumUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              operation: write
+            exp_annotations:
+              summary: 'MinIO write quorum unavailable'
+      - eval_time: 3m
+        alertname: MinioQuorumUnavailable
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: MinioHealthProbeFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              source: storage
+            exp_annotations:
+              summary: 'MinIO health endpoints unreachable'

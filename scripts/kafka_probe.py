@@ -8,10 +8,10 @@ from scripts.kafka_ha import BOOTSTRAP, TOPICS
 from scripts.qr_payment_producer import build_qr_event
 
 
-def publish(ids, rate):
+def publish(ids, rate, bootstrap=BOOTSTRAP):
     from kafka import KafkaProducer
 
-    producer = KafkaProducer(bootstrap_servers=BOOTSTRAP.split(","), acks="all", enable_idempotence=True, linger_ms=10)
+    producer = KafkaProducer(bootstrap_servers=bootstrap.split(","), acks="all", enable_idempotence=True, linger_ms=10)
     try:
         futures = []
         for index, txn_id in enumerate(ids):
@@ -27,11 +27,11 @@ def publish(ids, rate):
         producer.close(timeout=10)
 
 
-def audit(starts, expected):
+def audit(starts, expected, bootstrap=BOOTSTRAP):
     from kafka import KafkaConsumer, TopicPartition
 
     consumer = KafkaConsumer(
-        bootstrap_servers=BOOTSTRAP.split(","), enable_auto_commit=False, group_id=None, auto_offset_reset="none"
+        bootstrap_servers=bootstrap.split(","), enable_auto_commit=False, group_id=None, auto_offset_reset="none"
     )
     try:
         parts = [TopicPartition(topic, 0) for topic in TOPICS]

@@ -55,7 +55,76 @@ def configure(cfg):
     services["cdc-runtime"]["environment"]["KAFKA_BOOTSTRAP_SERVERS"] = BOOTSTRAP
 
 
-class Cluster:
+class SevenStreams:
+    bootstrap = BOOTSTRAP
+
+    def worker_cmd(self, *args):
+        return ["exec", "-w", "/opt/project", self.worker, "python3", *args]
+
+    def offsets(self, targets=None):
+        args = [
+            "scripts/measure_cdc_lag.py",
+            "--bootstrap",
+            self.bootstrap,
+            "--require-drained",
+            "--timeout",
+            "240",
+            "--interval",
+            "2",
+        ]
+        for topic, val in (targets or {}).items():
+            args.extend(["--min-end", f"{topic}={val}"])
+        samples = [json.loads(line)["streams"] for line in docker(*self.worker_cmd(*args)).splitlines()]
+        if targets:
+            self.peak = max(sum(v["lag"] for v in sample.values()) for sample in samples)
+        rows = samples[-1]
+        if set(rows) != set(TOPICS) or any(r["batch"] is None or r["lag"] != 0 for r in rows.values()):
+            raise ValueError("Uncommitted checkpoint")
+        ends = {k: r["end"] for k, r in rows.items()}
+        if targets and targets != ends:
+            raise ValueError("Unexpected event count")
+        return ends
+
+    def probe(self, task, **payload):
+        payload["bootstrap"] = self.bootstrap
+        cmd = self.worker_cmd("-m", "scripts.kafka_probe", task)
+        cmd.insert(1, "-i")
+        subprocess.run(["docker", *cmd], input=json.dumps(payload), text=True, check=True, timeout=210)
+
+    def keys(self, start, count):
+        expected = {}
+        for table, key in TABLES.items():
+            rows = sql(
+                self.name, "banking_db", f"SELECT {key} FROM {table} ORDER BY {key} LIMIT {count} OFFSET {start}"
+            )
+            ids = list(map(int, rows.splitlines()))
+            if len(set(ids)) != count:
+                raise ValueError("Unexpected source size")
+            expected["postgresql.banking." + table] = ids
+        expected["qr.payment.events"] = list(range(90000000 + start, 90000000 + start + count))
+        return expected
+
+    def updates(self, keys, count):
+        for offset in range(0, count, 25):
+            statements = []
+            for table, key in TABLES.items():
+                ids = keys["postgresql.banking." + table][offset : offset + 25]
+                statements.append(f"UPDATE {table} SET {key}={key} WHERE {key} IN ({','.join(map(str, ids))});")
+            sql(self.name, "banking_db", "BEGIN; " + " ".join(statements) + " COMMIT;")
+            time.sleep(0.45)
+
+    def query_ids(self):
+        status = json.loads(docker("exec", self.runtime, "cat", "/var/run/cdc-progress/main_seven/status.json"))
+        runs = {q["name"]: q["run_id"] for q in status["queries"] if q["active"] and q["run_id"]}
+        if (
+            set(runs) != {"cdc_" + topic.replace(".", "_") for topic in TOPICS}
+            or abs(time.time() - status["time"]) > 60
+        ):
+            raise ValueError("Seven fresh active Spark queries required")
+        return runs
+
+
+class Cluster(SevenStreams):
     def __init__(self, name):
         if not re.fullmatch("bankdrkafka[a-z0-9]{2,12}", name):
             raise ValueError("Expected bankdrkafka... isolated restore")
@@ -92,9 +161,6 @@ class Cluster:
         if state["run"] != self.run_id or state["phase"] != phase:
             raise ValueError("Wrong drill or phase")
         return state
-
-    def worker_cmd(self, *args):
-        return ["exec", "-w", "/opt/project", self.worker, "python3", *args]
 
     def metadata(self):
         return json.loads(docker(*self.worker_cmd("-m", "scripts.kafka_probe", "metadata")))
@@ -147,67 +213,6 @@ class Cluster:
             "3 active slots",
         )
         print(self.offsets(), flush=True)
-
-    def offsets(self, targets=None):
-        args = [
-            "scripts/measure_cdc_lag.py",
-            "--bootstrap",
-            BOOTSTRAP,
-            "--require-drained",
-            "--timeout",
-            "240",
-            "--interval",
-            "2",
-        ]
-        for topic, val in (targets or {}).items():
-            args.extend(["--min-end", f"{topic}={val}"])
-        samples = [json.loads(line)["streams"] for line in docker(*self.worker_cmd(*args)).splitlines()]
-        if targets:
-            self.peak = max(sum(v["lag"] for v in sample.values()) for sample in samples)
-        rows = samples[-1]
-        if set(rows) != set(TOPICS) or any(r["batch"] is None or r["lag"] != 0 for r in rows.values()):
-            raise ValueError("Uncommitted checkpoint")
-        ends = {k: r["end"] for k, r in rows.items()}
-        if targets and targets != ends:
-            raise ValueError("Unexpected event count")
-        return ends
-
-    def probe(self, task, **payload):
-        cmd = self.worker_cmd("-m", "scripts.kafka_probe", task)
-        cmd.insert(1, "-i")
-        subprocess.run(["docker", *cmd], input=json.dumps(payload), text=True, check=True, timeout=210)
-
-    def keys(self, start, count):
-        expected = {}
-        for table, key in TABLES.items():
-            rows = sql(
-                self.name, "banking_db", f"SELECT {key} FROM {table} ORDER BY {key} LIMIT {count} OFFSET {start}"
-            )
-            ids = list(map(int, rows.splitlines()))
-            if len(set(ids)) != count:
-                raise ValueError("Unexpected source size")
-            expected["postgresql.banking." + table] = ids
-        expected["qr.payment.events"] = list(range(90000000 + start, 90000000 + start + count))
-        return expected
-
-    def updates(self, keys, count):
-        for offset in range(0, count, 25):
-            statements = []
-            for table, key in TABLES.items():
-                ids = keys["postgresql.banking." + table][offset : offset + 25]
-                statements.append(f"UPDATE {table} SET {key}={key} WHERE {key} IN ({','.join(map(str, ids))});")
-            sql(self.name, "banking_db", "BEGIN; " + " ".join(statements) + " COMMIT;")
-            time.sleep(0.45)
-
-    def query_ids(self):
-        status = json.loads(docker("exec", self.runtime, "cat", "/var/run/cdc-progress/main_seven/status.json"))
-        runs = {q["name"]: q["run_id"] for q in status["queries"] if q["active"] and q["run_id"]}
-        if (
-            set(runs) != {"cdc_" + topic.replace(".", "_") for topic in TOPICS}
-            or abs(time.time() - status["time"]) > 60
-        ):
-            raise ValueError("Seven fresh active Spark queries required")
-        return runs
 
     def load(self, start, count, parts, fail=False):
         expected = self.keys(start, count)

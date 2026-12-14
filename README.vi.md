@@ -103,6 +103,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [Diễn tập mất broker Kafka](docs/KAFKA_HA.md) mô tả cụm ba broker, bầu leader, đo lag và đối chiếu bảy luồng CDC đến Iceberg.
 
+[MinIO phân tán và phục hồi Iceberg](docs/MINIO_HA.md) hướng dẫn thử mất node lưu trữ, kiểm tra quorum, phục hồi dữ liệu và rollback snapshot.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

@@ -913,6 +913,8 @@ consolidation_watermark:
 
 [Kafka broker failure drill](docs/KAFKA_HA.md) covers replication, leader election and end-to-end CDC verification for all seven streams.
 
+[Distributed MinIO and Iceberg recovery](docs/MINIO_HA.md) covers the four-node storage drill, write quorum, healing and snapshot rollback.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:
