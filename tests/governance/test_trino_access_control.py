@@ -238,6 +238,9 @@ class TestMasksTargetRealColumns:
     def _masked(self, rules):
         for rule in rules.rules["tables"]:
             for col in rule.get("columns", []):
+                if col.get("allow") is False:
+                    assert "mask" not in col
+                    continue
                 yield rule["schema"], rule["table"], col["name"], col["mask"]
 
     def test_there_are_masks(self, rules):

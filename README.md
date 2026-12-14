@@ -917,6 +917,8 @@ consolidation_watermark:
 
 [Combined recovery drill](docs/CHAOS_DRILL.md) measures CDC recovery and time to restore redundancy after losing a PostgreSQL primary, Kafka broker and MinIO node together.
 
+[Governed reporting](docs/GOVERNED_REPORTING.md) covers branch and risk access, column restrictions, auditing and paired PostgreSQL/Trino benchmarks.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

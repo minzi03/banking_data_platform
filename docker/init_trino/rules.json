@@ -26,6 +26,26 @@
       "allow": "read-only"
     },
     {
+      "user": "branch_br030",
+      "catalog": "iceberg",
+      "allow": "read-only"
+    },
+    {
+      "user": "branch_br030",
+      "catalog": "system",
+      "allow": "read-only"
+    },
+    {
+      "user": "branch_br090",
+      "catalog": "iceberg",
+      "allow": "read-only"
+    },
+    {
+      "user": "branch_br090",
+      "catalog": "system",
+      "allow": "read-only"
+    },
+    {
       "user": "customer_api|ml|streamlit|superset",
       "catalog": "iceberg",
       "allow": "read-only"
@@ -72,6 +92,16 @@
     },
     {
       "user": "readonly_viewer",
+      "catalog": "system",
+      "allow": "read-only"
+    },
+    {
+      "user": "risk_review",
+      "catalog": "iceberg",
+      "allow": "read-only"
+    },
+    {
+      "user": "risk_review",
       "catalog": "system",
       "allow": "read-only"
     }
@@ -287,6 +317,110 @@
     },
     {
       "user": "analytics_report",
+      "catalog": "system",
+      "schema": "metadata|jdbc",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "branch_br030",
+      "catalog": "iceberg",
+      "schema": "serving",
+      "table": "mart_customer_360_current",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "primary_branch_code = 'BR030'",
+      "columns": [
+        {
+          "name": "customer_id",
+          "allow": false
+        },
+        {
+          "name": "customer_sk",
+          "allow": false
+        },
+        {
+          "name": "full_name_masked",
+          "allow": false
+        },
+        {
+          "name": "age",
+          "allow": false
+        },
+        {
+          "name": "register_date",
+          "allow": false
+        },
+        {
+          "name": "last_txn_date",
+          "allow": false
+        },
+        {
+          "name": "last_interaction_date",
+          "allow": false
+        },
+        {
+          "name": "last_digital_txn_date",
+          "allow": false
+        }
+      ]
+    },
+    {
+      "user": "branch_br030",
+      "catalog": "system",
+      "schema": "metadata|jdbc",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "branch_br090",
+      "catalog": "iceberg",
+      "schema": "serving",
+      "table": "mart_customer_360_current",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "primary_branch_code = 'BR090'",
+      "columns": [
+        {
+          "name": "customer_id",
+          "allow": false
+        },
+        {
+          "name": "customer_sk",
+          "allow": false
+        },
+        {
+          "name": "full_name_masked",
+          "allow": false
+        },
+        {
+          "name": "age",
+          "allow": false
+        },
+        {
+          "name": "register_date",
+          "allow": false
+        },
+        {
+          "name": "last_txn_date",
+          "allow": false
+        },
+        {
+          "name": "last_interaction_date",
+          "allow": false
+        },
+        {
+          "name": "last_digital_txn_date",
+          "allow": false
+        }
+      ]
+    },
+    {
+      "user": "branch_br090",
       "catalog": "system",
       "schema": "metadata|jdbc",
       "privileges": [
@@ -862,6 +996,50 @@
     },
     {
       "user": "readonly_viewer",
+      "catalog": "system",
+      "schema": "metadata|jdbc",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "risk_review",
+      "catalog": "iceberg",
+      "schema": "serving",
+      "table": "fraud_risk_txn_current",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "risk_level >= 2",
+      "columns": [
+        {
+          "name": "txn_id",
+          "allow": false
+        },
+        {
+          "name": "account_id",
+          "allow": false
+        },
+        {
+          "name": "customer_id",
+          "allow": false
+        },
+        {
+          "name": "description",
+          "allow": false
+        },
+        {
+          "name": "counter_account",
+          "allow": false
+        },
+        {
+          "name": "balance_after",
+          "allow": false
+        }
+      ]
+    },
+    {
+      "user": "risk_review",
       "catalog": "system",
       "schema": "metadata|jdbc",
       "privileges": [

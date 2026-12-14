@@ -72,6 +72,8 @@ def _catalog_access(profile: Profile) -> str:
 
 
 def _schema_cell(profile: Profile, schema: str) -> str:
+    if schema == "serving" and profile.scoped:
+        return "R (lọc dòng và cột)"
     cell = LEVEL_CELL[profile._level_for(schema)]
     if any(s == schema for s, _t in profile.masks):
         cell += " ⁽ᵐ⁾"

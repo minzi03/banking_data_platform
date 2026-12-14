@@ -8,7 +8,7 @@
 >
 > Sinh lại: `py -3 scripts/generate_data_dictionary.py`
 
-**103 bảng · 1429 cột · 25 bảng có data contract · 38 cột nghi chứa PII**
+**104 bảng · 1437 cột · 25 bảng có data contract · 38 cột nghi chứa PII**
 
 ## Mục lục
 
@@ -21,6 +21,7 @@
 | [card_crm](#card_crm) | 3 | 42 |
 | [core_banking](#core_banking) | 14 | 176 |
 | [digital_banking](#digital_banking) | 7 | 70 |
+| [governed](#governed) | 1 | 8 |
 | [opslakehouse](#opslakehouse) | 8 | 70 |
 
 ---
@@ -2462,6 +2463,27 @@ _Chưa có data contract trong `governance/datasets/`._
 | `last_updated` | `TIMESTAMP` |  |  |
 
 <sub>Nguồn DDL: `03_ddl_digital_banking.sql`</sub>
+
+---
+
+## governed
+
+### `governed.access_event`
+
+_Chưa có data contract trong `governance/datasets/`._
+
+| Cột | Kiểu | PII | Ghi chú |
+|---|---|:-:|---|
+| `event_id` | `BIGINT` |  |  |
+| `observed_at` | `TIMESTAMPTZ` |  |  |
+| `engine` | `TEXT` |  |  |
+| `actor` | `TEXT` |  |  |
+| `principal` | `TEXT` |  |  |
+| `resource` | `TEXT` |  |  |
+| `outcome` | `TEXT` |  |  |
+| `external_id` | `TEXT` |  |  |
+
+<sub>Nguồn DDL: `25_governed_reporting.sql`</sub>
 
 ---
 

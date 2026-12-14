@@ -60,6 +60,7 @@ class Permission:
     resource_path: str  # e.g., "iceberg.gold.mart_customer_360"
     access_level: AccessLevel
     column_mask: str = ""  # Optional column masking expression
+    row_filter: str = ""  # Reviewed SQL for a single read-only Serving table
 
 
 @dataclass
@@ -188,7 +189,54 @@ def _read(*schemas: str) -> list[Permission]:
 #   CATALOG              → "all" nếu role có quyền ghi, ngược lại "read-only"
 #   COLUMN có column_mask→ mask cho cột đó
 
+# Serving access for dedicated accounts. Other columns have internal classification.
+CUSTOMERS = "mart_customer_360_current"
+FRAUD = "fraud_risk_txn_current"
+BRANCHES = ("BR030", "BR090")
+CLASSIFICATION = {
+    CUSTOMERS: {
+        "restricted": "customer_id customer_sk full_name_masked",
+        "confidential": "age register_date last_txn_date last_interaction_date last_digital_txn_date",
+        "internal": (
+            "gender primary_branch_code customer_segment kyc_status total_accounts total_cards total_loans "
+            "has_credit_card has_savings has_loan total_deposit_balance total_loan_outstanding aum_total "
+            "aum_bucket txn_count_30d txn_amount_30d days_since_last_txn primary_channel interaction_count_90d "
+            "digital_txn_count_30d digital_txn_amount_30d digital_channel_count_30d digital_device_count_30d "
+            "is_digital_active rfm_recency_score rfm_frequency_score rfm_monetary_score rfm_segment churn_flag "
+            "cross_sell_credit_card_flag cob_dt"
+        ),
+    },
+    FRAUD: {
+        "restricted": "txn_id account_id customer_id description counter_account",
+        "confidential": "balance_after",
+        "internal": (
+            "customer_segment txn_amount txn_type debit_credit channel txn_date night_flag high_amount_flag "
+            "neg_balance_flag anomaly_flag risk_score risk_level is_fraud cob_dt"
+        ),
+    },
+}
+
+
+def reporting_role(name, table, predicate):
+    return Role(
+        name,
+        f"SELECT serving.{table} ({predicate}), internal columns only",
+        permissions=[
+            Permission(ResourceType.CATALOG, "iceberg", AccessLevel.READ),
+            Permission(ResourceType.TABLE, f"iceberg.serving.{table}", AccessLevel.READ, row_filter=predicate),
+        ],
+    )
+
+
+REPORTING = {
+    f"branch_{code.lower()}": reporting_role(f"branch_{code.lower()}", CUSTOMERS, f"primary_branch_code = '{code}'")
+    for code in BRANCHES
+}
+REPORTING["risk_review"] = reporting_role("risk_review", FRAUD, "risk_level >= 2")
+
+
 ROLES = {
+    **REPORTING,
     "admin": Role(
         name="admin",
         description="Full access to all resources",
@@ -250,10 +298,8 @@ ROLES = {
             # theo GIAO DỊCH; Gold marts chỉ có aggregate ngày/tháng nên không
             # dựng được doanh thu theo phút hay giờ cao điểm.
             #
-            # Grant theo SCHEMA, không theo từng bảng: mô hình quyền hiện tại chỉ
-            # biểu diễn `iceberg.<schema>.*` (xem generate_trino_access_control —
-            # nó CHỦ ĐỘNG từ chối grant từng bảng). Đổi mô hình đó là thay đổi
-            # lớn hơn phạm vi tính năng này.
+            # dbt đọc cả schema Silver. Quyền theo từng bảng có lọc dòng
+            # chỉ dành cho tài khoản báo cáo trên Serving.
             #
             # Bù lại, PII trên Silver vẫn bị che với dbt: gắn cùng mask mà role
             # analytics đang dùng cho dim_customer/dim_merchant.
@@ -294,6 +340,7 @@ ROLES = {
 # user nằm trong hai khối luật sẽ chỉ nhận khối đứng trước.
 
 USERS = {
+    **{name: User(username=name, roles=[name]) for name in REPORTING},
     "airflow_etl": User(
         username="airflow_etl",
         roles=["etl_user"],
@@ -324,7 +371,7 @@ USERS = {
     # `trino`: user mặc định của Trino CLI khi chạy `docker exec <trino> trino`
     # (CI, benchmark, RUNBOOK). Ai exec được vào container Trino thì đã kiểm
     # soát server — sửa được rules.json — nên cấp admin cho tên này không mở
-    # thêm gì. Qua mạng thì mọi tên đều giả được như nhau cho tới khi có xác thực.
+    # thêm gì. Trino xác thực mật khẩu của từng tài khoản qua HTTPS.
     "admin": User(username="admin", roles=["admin"], groups=["admins"]),
     "trino": User(username="trino", roles=["admin"], groups=["admins"]),
     # ── Service users: mỗi client một tên, để luật và audit phân biệt được ──

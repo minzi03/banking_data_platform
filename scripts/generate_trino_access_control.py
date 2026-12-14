@@ -41,8 +41,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from governance.rbac import CLASSIFICATION, ROLES, USERS, AccessLevel, RBACManager, ResourceType  # noqa: E402
 from governance.rbac import LEVEL_RANK as _RANK  # noqa: E402
-from governance.rbac import ROLES, USERS, AccessLevel, RBACManager, ResourceType  # noqa: E402
 
 RULES_PATH = REPO_ROOT / "docker" / "init_trino" / "rules.json"
 
@@ -87,6 +87,7 @@ class Profile:
         self.catalogs: dict[str, AccessLevel] = {}
         self.owned_schemas: set[str] = set()
         self.table_levels: dict[str, AccessLevel] = {}
+        self.scoped: dict[str, str] = {}
         self.masks: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
 
         for perm in RBACManager().effective_permissions(username):
@@ -100,10 +101,21 @@ class Profile:
                     self.owned_schemas.add(parts[1])
             elif perm.resource_type == ResourceType.TABLE:
                 _require_data_catalog(perm.resource_path, parts)
+                if perm.row_filter:
+                    if (
+                        len(parts) != 3
+                        or parts[1] != "serving"
+                        or parts[2] not in CLASSIFICATION
+                        or level != AccessLevel.READ
+                        or self.scoped
+                    ):
+                        raise ValueError("Invalid scoped reporting permission")
+                    self.scoped[parts[2]] = perm.row_filter
+                    continue
                 if len(parts) != 3 or parts[2] != "*":
                     raise ValueError(
                         f"{perm.resource_path}: chỉ hỗ trợ quyền bảng theo cả schema "
-                        f"(`iceberg.<schema>.*`) — mô hình hiện tại không có grant theo từng bảng"
+                        f"(`iceberg.<schema>.*`) — quyền từng bảng cần bộ lọc dòng trên Serving"
                     )
                 schema = parts[1]
                 self.table_levels[schema] = _max(self.table_levels.get(schema, AccessLevel.NONE), level)
@@ -113,6 +125,10 @@ class Profile:
                     raise ValueError(f"{perm.resource_path}: mask phải trỏ tới iceberg.<schema>.<table>.<column>")
                 self.masks[(parts[1], parts[2])][parts[3]] = perm.column_mask
 
+        if self.scoped and (
+            self.table_levels or self.masks or self.owned_schemas or self.catalogs != {"iceberg": AccessLevel.READ}
+        ):
+            raise ValueError("Do not combine scoped and unrestricted roles")
         wildcard = self.table_levels.get("*")
         if wildcard is not None:
             # Luật cụ thể đứng trước luật `.*`; nâng nó lên mức wildcard để
@@ -134,6 +150,7 @@ class Profile:
     def key(self) -> str:
         return json.dumps(
             {
+                "scoped": sorted(self.scoped.items()),
                 "catalogs": sorted((c, lv.value) for c, lv in self.catalogs.items()),
                 "owned": sorted(self.owned_schemas),
                 "tables": sorted((s, lv.value) for s, lv in self.table_levels.items()),
@@ -182,6 +199,23 @@ def build_rules() -> dict:
 
         for schema in sorted(profile.owned_schemas, key=lambda s: (s == "*", s)):
             schemas.append({"user": who, "catalog": DATA_CATALOG, "schema": _schema_regex(schema), "owner": True})
+
+        for table, predicate in profile.scoped.items():
+            tables.append(
+                {
+                    "user": who,
+                    "catalog": DATA_CATALOG,
+                    "schema": "serving",
+                    "table": re.escape(table),
+                    "privileges": READ_PRIVILEGES,
+                    "filter": predicate,
+                    "columns": [
+                        {"name": col, "allow": False}
+                        for tier in ("restricted", "confidential")
+                        for col in CLASSIFICATION[table][tier].split()
+                    ],
+                }
+            )
 
         for (schema, table), cols in sorted(profile.masks.items()):
             tables.append(

@@ -171,6 +171,33 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def governance_metrics(directory):
+    path = directory / "docker-governance.json"
+    if not path.exists():
+        return []
+    report = json.loads(path.read_text(encoding="utf-8"))
+    lines = [f"bank_governance_success {int(report['ok'])}", f"bank_governance_finished {float(report['finished'])}"]
+    if report["ok"]:
+        for key in (
+            "roles",
+            "denials",
+            "transactions",
+            "events",
+            "contracts",
+            "checks",
+            "pg_base",
+            "pg_policy",
+            "trino_base",
+            "trino_policy",
+            "source",
+            "auditor",
+            "silver",
+        ):
+            if key in report:
+                lines.append(f"bank_governance_{key} {float(report[key])}")
+    return lines
+
+
 def recovery_metrics(directory):
     """Read atomic, non-secret reports. Keep only the most recent drill per action."""
     lines = []
@@ -284,6 +311,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("governance", lambda: governance_metrics(Path("/dr"))))
         sources.append(("recovery", lambda: recovery_metrics(Path("/dr"))))
         sources.extend([("airflow", daily_metrics.airflow_metrics), ("serving", daily_metrics.postgres_metrics)])
     for source, read in sources:

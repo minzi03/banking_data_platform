@@ -11,7 +11,7 @@
 > **Phạm vi**: chỉ truy vấn **đi qua Trino**. Spark, MinIO và Postgres không bị ma trận này
 > ràng buộc — xem §5 trước khi dựa vào nó.
 
-8 role · 14 user · 8 khối luật trong `rules.json`.
+11 role · 17 user · 11 khối luật trong `rules.json`.
 
 ## 1. User → role
 
@@ -21,6 +21,9 @@ nên thuộc đúng một khối luật.
 | Role | Mô tả | User |
 |---|---|---|
 | `admin` | Full access to all resources | `admin`, `trino`, `trino_admin` |
+| `branch_br030` | SELECT serving.mart_customer_360_current (primary_branch_code = 'BR030'), internal columns only | `branch_br030` |
+| `branch_br090` | SELECT serving.mart_customer_360_current (primary_branch_code = 'BR090'), internal columns only | `branch_br090` |
+| `risk_review` | SELECT serving.fraud_risk_txn_current (risk_level >= 2), internal columns only | `risk_review` |
 | `etl_user` | Read/Write access for ETL pipelines | `airflow_etl` |
 | `analytics` | Read-only access to gold/silver/serving, PII in Silver masked | `analytics_report` |
 | `readonly` | Read-only access to gold and serving | `readonly_viewer` |
@@ -36,6 +39,9 @@ Quyền trên **bảng** trong từng schema của catalog `iceberg`, sau khi g�
 | Role | Catalog `iceberg` | `bronze` | `silver` | `silver_cdc` | `gold` | `sandbox` | `serving` | schema khác | Sở hữu schema |
 |---|---|---|---|---|---|---|---|---|---|
 | `admin` | all (mọi catalog) | A | A | A | A | A | A | A | mọi schema |
+| `branch_br030` | read-only | — | — | — | — | — | R (lọc dòng và cột) | — | — |
+| `branch_br090` | read-only | — | — | — | — | — | R (lọc dòng và cột) | — | — |
+| `risk_review` | read-only | — | — | — | — | — | R (lọc dòng và cột) | — | — |
 | `etl_user` | all | W | W | W | W | W | W | W | `bronze`, `gold`, `sandbox`, `silver`, `silver_cdc` |
 | `analytics` | read-only | — | R ⁽ᵐ⁾ | — | R | R | R | — | — |
 | `readonly` | read-only | — | — | — | R | — | R | — | — |
@@ -69,6 +75,9 @@ vẫn là bản gốc.
 | Role | `bronze.core_aml_alert` | `bronze.core_aml_customer_risk` | `bronze.core_customer` | `bronze.core_customer_cdc` | `silver.dim_customer` | `silver.dim_customer_current` | `silver.dim_merchant` |
 |---|---|---|---|---|---|---|---|
 | `admin` | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** |
+| `branch_br030` | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được |
+| `branch_br090` | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được |
+| `risk_review` | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được |
 | `etl_user` | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** | **bản gốc** |
 | `analytics` | không đọc được | không đọc được | không đọc được | không đọc được | che 6 cột | che 6 cột | che 1 cột |
 | `readonly` | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được | không đọc được |

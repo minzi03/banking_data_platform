@@ -356,6 +356,75 @@ def provision(pages):
         session.flush()
         print(f"Ready {slug}: {len(charts)} charts")
     session.commit()
+    reporting_roles()
+
+
+SCOPES = {
+    "branch_br030": ("mart_customer_360_current", "primary_branch_code = 'BR030'"),
+    "branch_br090": ("mart_customer_360_current", "primary_branch_code = 'BR090'"),
+    "risk_review": ("fraud_risk_txn_current", "risk_band IN ('2 · Cao', '3 · Rất cao')"),
+}
+
+
+def reporting_roles(verify=False):
+    """Grant dataset access only. Pair one managed role with Gamma, never SQL Lab."""
+    from types import SimpleNamespace
+
+    from flask import g
+    from superset.connectors.sqla.models import RowLevelSecurityFilter, SqlaTable
+    from superset.extensions import db
+    from superset.extensions import security_manager as sm
+
+    session = db.session
+    g.user = sm.find_user(username="admin")
+    gamma = sm.find_role("Gamma")
+    for name, (source, clause) in SCOPES.items():
+        dataset = session.query(SqlaTable).filter_by(uuid=uid("dataset/" + source)).one()
+        permission = sm.find_permission_view_menu("datasource_access", dataset.perm)
+        if not permission or not gamma:
+            raise RuntimeError("Missing datasource permission or Gamma")
+        role = sm.find_role(name)
+        label = "banking/" + name
+        policy = session.query(RowLevelSecurityFilter).filter_by(name=label).one_or_none()
+        if not verify:
+            role = role or sm.add_role(name)
+            role.permissions = [permission]
+            if not policy:
+                policy = RowLevelSecurityFilter(name=label)
+                session.add(policy)
+            policy.filter_type = "Regular"
+            policy.group_key = None
+            policy.clause = clause
+            policy.roles = [role]
+            policy.tables = [dataset]
+            session.commit()
+            continue
+
+        if not role or role.permissions != [permission] or not policy or policy.clause != clause:
+            raise RuntimeError("Reporting role drift: " + name)
+        # Exercise the actual Superset query builder and Trino connection without creating test logins.
+        g.user = SimpleNamespace(id=-1, username=name, roles=[gamma, role], is_anonymous=False, is_authenticated=True)
+        if not sm.can_access_datasource(dataset) or not sm.get_rls_filters(dataset):
+            raise RuntimeError("Missing dataset or row policy: " + name)
+        for other in {item[0] for item in SCOPES.values()}:
+            if other != source:
+                blocked = session.query(SqlaTable).filter_by(uuid=uid("dataset/" + other)).one()
+                if sm.can_access_datasource(blocked):
+                    raise RuntimeError("Unexpected dataset access: " + name)
+        dimension = "risk_band" if name == "risk_review" else "primary_branch_code"
+        result = dataset.query(
+            {
+                "is_timeseries": False,
+                "filter": [],
+                "columns": [dimension],
+                "metrics": [{"expressionType": "SQL", "sqlExpression": "COUNT(*)", "label": "rows_seen"}],
+                "row_limit": 200,
+            }
+        )
+        if result.error_message or result.df.empty:
+            raise RuntimeError(str(result.error_message or "Empty Superset result"))
+        counts = {str(key): int(count) for key, count in result.df.itertuples(index=False, name=None)}
+        print("SCOPE", name, json.dumps(counts), flush=True)
 
 
 def import_dashboards():
@@ -385,4 +454,12 @@ def import_dashboards():
 
 
 if __name__ == "__main__":
-    import_dashboards()
+    import sys
+
+    if sys.argv[1:] in (["--check-roles"], ["--apply-roles"]):
+        from superset.app import create_app
+
+        with create_app().test_request_context("/"):
+            reporting_roles(verify=sys.argv[1] == "--check-roles")
+    else:
+        import_dashboards()

@@ -157,8 +157,9 @@ def _masked_tables(rules: dict) -> dict[tuple[str, str], dict[str, list]]:
     """(schema, table) → {user_regex: [cột bị che]} lấy từ rules.json."""
     out: dict[tuple[str, str], dict[str, list]] = {}
     for rule in rules["tables"]:
-        if rule.get("columns"):
-            out.setdefault((rule["schema"], rule["table"]), {})[rule["user"]] = [c["name"] for c in rule["columns"]]
+        masked = [c["name"] for c in rule.get("columns", []) if "mask" in c]
+        if masked:
+            out.setdefault((rule["schema"], rule["table"]), {})[rule["user"]] = masked
     return out
 
 
