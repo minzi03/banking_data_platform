@@ -101,6 +101,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [PostgreSQL HA và chuyển đổi CDC](docs/POSTGRES_HA.md) hướng dẫn dựng standby đồng bộ, phục hồi theo thời điểm và kiểm tra dữ liệu sau khi chuyển primary.
 
+[Diễn tập mất broker Kafka](docs/KAFKA_HA.md) mô tả cụm ba broker, bầu leader, đo lag và đối chiếu bảy luồng CDC đến Iceberg.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

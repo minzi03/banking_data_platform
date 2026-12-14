@@ -219,3 +219,24 @@ groups:
           severity: warning
         annotations:
           summary: 'Database or CDC failover exceeded the drill target'
+      - alert: KafkaPartitionUnavailable
+        expr: bank_kafka_offline_partitions > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Kafka partitions have no available leader'
+      - alert: KafkaReplicationDegraded
+        expr: bank_kafka_under_replicated > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Kafka partitions are below the configured replication factor'
+      - alert: KafkaMetadataUnavailable
+        expr: cdc_collector_up{source="kafka_cluster"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Kafka cluster metadata unavailable'

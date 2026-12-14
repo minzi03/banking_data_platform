@@ -66,7 +66,7 @@ def kafka_metrics(configs):
         config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
     )
     consumer = KafkaConsumer(
-        bootstrap_servers="kafka:9092",
+        bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").split(","),
         group_id=None,
         enable_auto_commit=False,
         request_timeout_ms=15000,
@@ -85,6 +85,32 @@ def kafka_metrics(configs):
             lines.append(f"spark_streaming_kafka_offsets_behind_latest{label} {row['lag']}")
         lines.append(f"cdc_kafka_end_offsets{label} {row['end']}")
     return lines
+
+
+def partition_metrics(topics):
+    if not topics or any(t["error_code"] for t in topics):
+        raise ValueError("Incomplete Kafka metadata")
+    parts = [p for t in topics for p in t["partitions"]]
+    if not parts:
+        raise ValueError("Missing Kafka partitions")
+    return [
+        f"bank_kafka_partitions {len(parts)}",
+        f"bank_kafka_offline_partitions {sum(1 for p in parts if p['leader_id'] < 0 or p['error_code'])}",
+        f"bank_kafka_under_replicated {sum(len(p['isr_nodes']) < len(p['replica_nodes']) for p in parts)}",
+        f"bank_kafka_min_isr_observed {min(len(p['isr_nodes']) for p in parts)}",
+    ]
+
+
+def cluster_metrics():
+    from kafka.admin import KafkaAdminClient
+
+    admin = KafkaAdminClient(
+        bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").split(","), request_timeout_ms=5000
+    )
+    try:
+        return partition_metrics(admin.describe_topics())
+    finally:
+        admin.close()
 
 
 def wal_metrics():
@@ -148,7 +174,7 @@ def slot_metrics(rows, prefix):
 def recovery_metrics(directory):
     """Read atomic, non-secret reports. Keep only the most recent drill per action."""
     lines = []
-    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin"):
+    for action in ("backup", "restore", "drill", "failover", "pitr", "haquality", "rejoin", "kafka"):
         latest = {}
         for path in directory.glob(f"*-{action}.json"):
             source = "main" if path.name.startswith("docker-") else "lab"
@@ -171,6 +197,15 @@ def recovery_metrics(directory):
                 ("cdc_ready", "cdc_ready_seconds"),
                 ("drained", "drained_seconds"),
                 ("streams", "streams"),
+                ("election", "election_seconds"),
+                ("rejoin", "rejoin_seconds"),
+                ("throughput", "events_per_second"),
+                ("baseline", "baseline_events_per_second"),
+                ("peak", "peak_lag"),
+                ("baseline_peak", "baseline_peak_lag"),
+                ("rebalance", "rebalance_seconds"),
+                ("partitions", "partitions"),
+                ("events", "events"),
             ):
                 if key in report:
                     lines.append(f"bank_dr_{metric}{labels} {float(report[key])}")
@@ -186,6 +221,7 @@ def collect(configs, directory):
     sources = [
         ("spark", lambda: progress_metrics(directory, topics, now)),
         ("kafka", lambda: kafka_metrics(configs)),
+        ("kafka_cluster", cluster_metrics),
         ("postgres", wal_metrics),
     ]
     if os.getenv("BANK_DAILY_METRICS") == "1":

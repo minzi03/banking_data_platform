@@ -191,3 +191,37 @@ tests:
       - eval_time: 3m
         alertname: PostgresFailoverTargetExceeded
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: bank_kafka_offline_partitions
+        values: '1 1 0 0'
+      - series: bank_kafka_under_replicated
+        values: '98 98 98 0'
+      - series: 'cdc_collector_up{source="kafka_cluster"}'
+        values: '0 0 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: KafkaPartitionUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: 'Kafka partitions have no available leader'
+      - eval_time: 2m
+        alertname: KafkaReplicationDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: 'Kafka partitions are below the configured replication factor'
+      - eval_time: 1m
+        alertname: KafkaMetadataUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              source: kafka_cluster
+            exp_annotations:
+              summary: 'Kafka cluster metadata unavailable'
+      - eval_time: 3m
+        alertname: KafkaReplicationDegraded
+        exp_alerts: []

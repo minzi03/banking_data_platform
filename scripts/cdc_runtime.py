@@ -51,6 +51,8 @@ def main():
         "--conf",
         "spark.scheduler.mode=FAIR",
         "code_etl/cdc/base_job/cdc_streaming.py",
+        "--kafka_bootstrap",
+        os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092"),
         "--require-checkpoint",
         "--progress-dir",
         str(STATUS.parent),
