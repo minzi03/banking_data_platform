@@ -9,8 +9,9 @@ groups:
         annotations:
           summary: DAG {{ $labels.dag_id }} has failed
           description: Pipeline {{ $labels.dag_id }} failed at {{ $value }}
+      # Idle tables retain old row timestamps after successful no-op consolidations.
       - alert: DataFreshnessBreach
-        expr: cdc_freshness_seconds > 3600
+        expr: (cdc_freshness_seconds > 3600 and on() (time() - bank_consolidation_last_success_seconds > 1800)) or cdc_freshness_seconds == 999999
         for: 10m
         labels:
           severity: warning
@@ -18,15 +19,15 @@ groups:
           summary: CDC data freshness SLA breach
           description: CDC freshness {{ $value }}s exceeds 1h SLA
       - alert: DQFailure
-        expr: dq_check_status{status="FAIL"} == 1
+        expr: bank_checks_failed > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: Data quality check failed on {{ $labels.table_name }}
-          description: 'Check {{ $labels.check_name }} failed: {{ $value }}'
+          summary: Checks failed for {{ $labels.layer }}
+          description: 'Failed checks: {{ $value }}'
       - alert: RowCountAnomaly
-        expr: abs(delta(table_row_count[1h])) / table_row_count > 0.5
+        expr: abs(delta(cdc_row_count[1h])) / cdc_row_count > 0.5
         for: 15m
         labels:
           severity: warning
@@ -34,7 +35,7 @@ groups:
           summary: Row count anomaly detected
           description: Table {{ $labels.table_name }} row count changed by {{ $value | humanizePercentage }}
       - alert: CDCCollectorUnavailable
-        expr: up{job="cdc-runtime"} == 0 or cdc_collector_up == 0 or time() - cdc_collector_last_poll_seconds > 120
+        expr: up{job=~"cdc-runtime|cdc-freshness"} == 0 or exporter_up{job="cdc-freshness"} == 0 or cdc_collector_up == 0 or time() - cdc_collector_last_poll_seconds > 120
         for: 2m
         labels:
           severity: critical
@@ -121,3 +122,60 @@ groups:
           severity: warning
         annotations:
           summary: No valid reconciliation report in the last 30 hours
+      - alert: DailyPipelineLate
+        expr: bank_daily_overdue == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Missing scheduled success for {{ $labels.dag_id }}'
+      - alert: AirflowUnavailable
+        expr: bank_scheduler_alive == 0 or bank_airflow_import_errors > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Scheduler heartbeat missing or DAG import failed'
+      - alert: DailyPartitionMissing
+        expr: bank_partition_rows == 0 and on() bank_contracts_due == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Missing or empty contract partition for {{ $labels.table }}'
+      - alert: ServingPublicationIncomplete
+        expr: bank_serving_ready_tables < 21 and on() bank_serving_due == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Serving publication incomplete'
+      - alert: ServingVacuumBacklog
+        expr: bank_pg_dead_rows / clamp_min(bank_pg_live_rows, 1) > 0.1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Dead rows exceed 10 percent on {{ $labels.table }}'
+      - alert: DailyChecksMissing
+        expr: (bank_checks_total{layer="contracts"} == 0 and on() bank_contracts_due == 1) or (bank_checks_total{layer="dq"} == 0 and on() bank_dq_due == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'No daily checks for {{ $labels.layer }}'
+      - alert: DailyMetricsMissing
+        expr: absent(cdc_collector_up{source="airflow"}) or absent(cdc_collector_up{source="serving"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Daily collectors are missing'
+
+      - alert: ConsolidationOverdue
+        expr: time() - bank_consolidation_last_success_seconds > 1800
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No successful CDC consolidation for 30 minutes

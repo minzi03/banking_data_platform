@@ -273,6 +273,14 @@ def _publish(spark, conn, stmt, source, target, keys, day, full, reload_day, rep
 
     if not exists:
         stmt.executeUpdate(f"CREATE TABLE {target} ({definition})")
+        if replace_day:
+            # Dedicated full-day mirrors create a complete generation of dead tuples on rollover.
+            stmt.executeUpdate(
+                f"ALTER TABLE {target} SET (autovacuum_vacuum_threshold=1000, "
+                "autovacuum_vacuum_scale_factor=0.02, autovacuum_analyze_threshold=500, "
+                "autovacuum_analyze_scale_factor=0.01, autovacuum_vacuum_cost_limit=400, "
+                "autovacuum_vacuum_cost_delay=2)"
+            )
         copied = _csv_copy(spark, frame, conn, target)
         if copied != total:
             raise ValueError(f"Expected {total} rows, copied {copied}")

@@ -22,6 +22,13 @@ CREATE SCHEMA IF NOT EXISTS opslakehouse;
 -- Airflow Backend (uses 'public' schema by default)
 -- =============================================================================
 
+-- Daily demo ledger, also created lazily by data_generator.daily on existing volumes.
+CREATE TABLE IF NOT EXISTS opslakehouse.demo_day (
+    cob_dt DATE PRIMARY KEY,
+    transactions INTEGER NOT NULL,
+    qr_sent BOOLEAN NOT NULL DEFAULT FALSE
+);
+
 -- =============================================================================
 -- Table: flag_job_etl — ETL Pipeline Control Flags
 -- INSERT-only pattern: 1 DAG = 1 pair of flags (R=Running, S=Success)

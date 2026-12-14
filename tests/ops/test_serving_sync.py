@@ -316,3 +316,12 @@ def test_snapshot_diff_preserves_nulls_and_unchanged_composite_keys(tmp_path):
         ]
     finally:
         spark.stop()
+
+
+def test_autovacuum_only_tunes_replace_day_mirrors():
+    _, sql, *_ = _run(["t", None], replace_day=True)
+    tuning = next(s for s in sql if "autovacuum" in s)
+    assert "autovacuum_vacuum_scale_factor=0.02" in tuning
+    assert "autovacuum_analyze_scale_factor=0.01" in tuning
+    _, sql, *_ = _run(["t", None])
+    assert not any("autovacuum" in s for s in sql)

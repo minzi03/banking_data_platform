@@ -11,5 +11,5 @@ route:
 receivers:
   - name: default
     webhook_configs:
-      - url: http://grafana:3000/api/alertmanager/grafana
+      - url: http://cdc-exporter:9120/alerts
         send_resolved: true

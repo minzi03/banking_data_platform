@@ -35,6 +35,14 @@ def generate_day(**context):
     )
 
 
+def publish_settlement(**context):
+    if "/opt/project" not in sys.path:
+        sys.path.append("/opt/project")
+    from data_generator.settlement import deliver
+
+    deliver(date.fromisoformat(cob_dt_from_context(context)))
+
+
 with DAG(
     DAG_ID,
     start_date=daily_start_date(),
@@ -44,9 +52,16 @@ with DAG(
     is_paused_upon_creation=True,
     tags=["demo", "source"],
 ) as dag:
-    PythonOperator(
+    source = PythonOperator(
         task_id="generate_day",
         python_callable=generate_day,
         retries=2,
         retry_delay=timedelta(minutes=2),
     )
+    settlement = PythonOperator(
+        task_id="publish_settlement",
+        python_callable=publish_settlement,
+        retries=2,
+        retry_delay=timedelta(minutes=2),
+    )
+    source >> settlement

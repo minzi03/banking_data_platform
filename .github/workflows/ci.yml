@@ -126,6 +126,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyyaml pydantic
 
+      - name: Test daily alert firing and recovery
+        run: |
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/docker/monitoring:/rules:ro" \
+            -w /rules prom/prometheus:v2.51.0 test rules test_daily_alerts.yml
+
       - name: Validate ETL YAML configs
         run: |
           echo "=== Validating Bronze YAML configs ==="

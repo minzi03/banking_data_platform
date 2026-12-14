@@ -52,7 +52,7 @@ dag = DAG(
 # và password đi qua env (docker exec -e), không qua argv (ps / Spark UI).
 jdbc = jdbc_jinja_args(CONN_ID)
 
-dag_start = make_start_flag_task("dag_start", DAG_ID, "bronze", dag, cob_dt=COB_DT)
+dag_start = make_start_flag_task("dag_start", DAG_ID, "bronze", dag, cob_dt=COB_DT, check_demo_day=True)
 
 with TaskGroup("ingest_all", dag=dag) as ingest_all:
     for config_file in sorted(CONFIG_DIR.glob("*.yml")):

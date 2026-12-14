@@ -889,7 +889,7 @@ consolidation_watermark:
 
 [PostgreSQL day rollover benchmark](docs/evidence/benchmarks/serving-rollover-2300k.md) compares transactional DELETE and COPY with full reconciliation across seven days for the Fraud and AML mirrors.
 
-[Daily demo generator](docs/DAILY_DEMO.md) adds one ICT business day at a time, with replay protection in PostgreSQL and a separate QR stream.
+[Daily demo generator](docs/DAILY_DEMO.md) adds one ICT business day at a time, with replay protection in PostgreSQL and a separate QR stream. It also publishes simulated SFTP settlements. See [daily operations](docs/DAILY_OPERATIONS.md) for deadlines, observability and vacuum tuning.
 
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 

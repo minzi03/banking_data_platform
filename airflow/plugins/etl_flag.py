@@ -61,18 +61,43 @@ def upstream_success_sql(job_name: str, cob_dt: str = COB_DT) -> str:
     )
 
 
+def require_demo_day(context):
+    """Refuse to load an unfinished synthetic day when the demo is enabled."""
+    from datetime import date
+
+    from cob_dt import cob_dt_from_context
+
+    from airflow.models import Variable
+    from airflow.providers.postgres.hooks.postgres import PostgresHook
+
+    first = Variable.get("banking_demo_first_day", default_var="")
+    if not first:
+        return
+    day = date.fromisoformat(cob_dt_from_context(context))
+    if day < date.fromisoformat(first):
+        return
+    hook = PostgresHook(postgres_conn_id=POSTGRES_ETL_CONN_ID)
+    if not hook.get_first("SELECT to_regclass('opslakehouse.demo_day')")[0] or not hook.get_first(
+        "SELECT 1 FROM opslakehouse.demo_day WHERE cob_dt=%s AND qr_sent", parameters=(day,)
+    ):
+        raise RuntimeError(f"Waiting for daily_demo_source transactions and QR delivery for {day}")
+
+
 def make_start_flag_task(
     task_id: str,
     dag_id: str,
     layer: str,
     dag,
     cob_dt: str = COB_DT,
+    *,
+    check_demo_day: bool = False,
 ) -> PostgresOperator:
     """INSERT một R (Running) flag row khi DAG bắt đầu."""
     return PostgresOperator(
         task_id=task_id,
         postgres_conn_id=POSTGRES_ETL_CONN_ID,
         sql=_FLAG_SQL_RUNNING,
+        pre_execute=require_demo_day if check_demo_day else None,
         parameters={
             "dag_id": dag_id,
             "layer": layer,

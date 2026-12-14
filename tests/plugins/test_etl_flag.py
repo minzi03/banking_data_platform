@@ -215,3 +215,31 @@ class TestUpstreamSuccessSql:
         )
         old = "SELECT 1 FROM f WHERE job_name = ? AND status = 'S' AND cob_dt = ? LIMIT 1"
         assert db.execute(old, (self.JOB, self.COB)).fetchone() is not None
+
+
+def test_demo_day_guard_only_applies_to_opted_in_sources(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    make_start_flag_task("start", "demo", "bronze", MagicMock(), check_demo_day=True)
+    guard = _mock_postgres_op.call_args.kwargs["pre_execute"]
+    assert guard is _efmod.require_demo_day
+    make_start_flag_task("start", "other", "silver", MagicMock())
+    assert _mock_postgres_op.call_args.kwargs["pre_execute"] is None
+
+    variable, hooks = MagicMock(), MagicMock()
+    monkeypatch.setitem(sys.modules, "airflow.models", variable)
+    monkeypatch.setitem(sys.modules, "airflow.providers.postgres.hooks.postgres", hooks)
+    variable.Variable.get.return_value = "2026-12-14"
+    run = SimpleNamespace(conf={"cob_dt": "2026-12-13"})
+    guard({"dag_run": run})
+    hooks.PostgresHook.assert_not_called()
+    run.conf["cob_dt"] = "2026-12-14"
+    first = hooks.PostgresHook.return_value.get_first
+    first.side_effect = [(None,), ("demo_day",), None, ("demo_day",), (1,)]
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="daily_demo_source"):
+            guard({"dag_run": run})
+    guard({"dag_run": run})
+    assert "qr_sent" in first.call_args.args[0]

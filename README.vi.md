@@ -79,7 +79,7 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [Benchmark chuyển ngày PostgreSQL Serving](docs/evidence/benchmarks/serving-rollover-2300k.md) so sánh hai cách đồng bộ Fraud và AML trên cùng bảy snapshot.
 
-[Bộ sinh dữ liệu hằng ngày](docs/DAILY_DEMO.md) bổ sung 23.000 giao dịch và 100 sự kiện QR mỗi ngày, có kiểm tra khi chạy lại.
+[Bộ sinh dữ liệu hằng ngày](docs/DAILY_DEMO.md) bổ sung 23.000 giao dịch và 100 sự kiện QR mỗi ngày và gửi file đối soát SFTP mô phỏng, có kiểm tra khi chạy lại. Xem [lịch vận hành, cảnh báo và autovacuum](docs/DAILY_OPERATIONS.md).
 
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 

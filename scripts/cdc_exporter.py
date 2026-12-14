@@ -134,11 +134,18 @@ def collect(configs, directory):
     if not topics or any(not re.fullmatch(r"[\w.-]+", t) for t in topics):
         raise ValueError("Expected CDC topic names")
     lines = [f"cdc_collector_last_poll_seconds {now}", f"cdc_expected_queries {len(topics)}"]
-    for source, read in (
+    sources = [
         ("spark", lambda: progress_metrics(directory, topics, now)),
         ("kafka", lambda: kafka_metrics(configs)),
         ("postgres", wal_metrics),
-    ):
+    ]
+    if os.getenv("BANK_DAILY_METRICS") == "1":
+        if __package__:
+            from . import daily_metrics
+        else:
+            import daily_metrics
+        sources.extend([("airflow", daily_metrics.airflow_metrics), ("serving", daily_metrics.postgres_metrics)])
+    for source, read in sources:
         try:
             lines.extend(read())
         except Exception as exc:  # noqa: BLE001 - keep independent signals alive
@@ -161,6 +168,30 @@ def poll():
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        # Local Alertmanager receiver. Never log labels, payloads or credentials.
+        if self.path != "/alerts":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 1048576:
+                raise ValueError
+            payload = json.loads(self.rfile.read(size))
+            status = payload["status"]
+            alerts = payload["alerts"]
+            if status not in ("firing", "resolved") or not isinstance(alerts, list):
+                raise ValueError
+            names = sorted({item["labels"]["alertname"] for item in alerts})
+            if not names or not all(re.fullmatch(r"[a-zA-Z0-9_:]{1,128}", name) for name in names):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            self.send_error(400)
+            return
+        print(f"Alertmanager {status} count={len(alerts)} rules={','.join(names)}", flush=True)
+        self.send_response(204)
+        self.end_headers()
+
     def do_GET(self):
         if self.path != "/metrics":
             self.send_error(404)

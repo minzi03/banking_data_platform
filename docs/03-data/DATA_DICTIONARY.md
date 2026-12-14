@@ -8,7 +8,7 @@
 >
 > Sinh lại: `py -3 scripts/generate_data_dictionary.py`
 
-**102 bảng · 1426 cột · 25 bảng có data contract · 38 cột nghi chứa PII**
+**103 bảng · 1429 cột · 25 bảng có data contract · 38 cột nghi chứa PII**
 
 ## Mục lục
 
@@ -21,7 +21,7 @@
 | [card_crm](#card_crm) | 3 | 42 |
 | [core_banking](#core_banking) | 14 | 176 |
 | [digital_banking](#digital_banking) | 7 | 70 |
-| [opslakehouse](#opslakehouse) | 7 | 67 |
+| [opslakehouse](#opslakehouse) | 8 | 70 |
 
 ---
 
@@ -2500,6 +2500,18 @@ _Chưa có data contract trong `governance/datasets/`._
 | `details` | `TEXT` |  | error message or details |
 | `cob_dt` | `DATE` |  |  |
 | `checked_at` | `TIMESTAMP` |  |  |
+
+<sub>Nguồn DDL: `00_extensions.sql`</sub>
+
+### `opslakehouse.demo_day`
+
+_Chưa có data contract trong `governance/datasets/`._
+
+| Cột | Kiểu | PII | Ghi chú |
+|---|---|:-:|---|
+| `cob_dt` | `DATE` |  |  |
+| `transactions` | `INTEGER` |  |  |
+| `qr_sent` | `BOOLEAN` |  |  |
 
 <sub>Nguồn DDL: `00_extensions.sql`</sub>
 

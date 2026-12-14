@@ -630,7 +630,8 @@ services:
     <<: *airflow-common
     container_name: banking-airflow-webserver
     profiles: ["orchestration", "all"]
-    command: airflow webserver --port 8080
+    # A container restart clears /dev/shm, including any stale Gunicorn PID.
+    command: airflow webserver --port 8080 --pid /dev/shm/airflow-webserver.pid
     ports:
       - "8080:8080"
     mem_limit: 800m
@@ -1111,12 +1112,16 @@ services:
       dockerfile: Dockerfile.cdc
     profiles: ["observability", "all"]
     environment:
+      BANK_DAILY_METRICS: "1"
+      BANKING_FIRST_COB_DT: ${BANKING_FIRST_COB_DT:-}
+      AIRFLOW_DB: ${AIRFLOW_DB:-airflow}
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
       AWS_REGION: us-east-1
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
+      - ../scripts/daily_metrics.py:/app/daily_metrics.py:ro
       - ../scripts/cdc_exporter.py:/app/cdc_exporter.py:ro
       - ../scripts/measure_cdc_lag.py:/app/measure_cdc_lag.py:ro
       - ../code_etl/cdc/config:/configs:ro
