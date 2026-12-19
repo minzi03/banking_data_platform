@@ -1,0 +1,76 @@
+# Phase 7.4 – PostgreSQL Serving và đối soát với Spark worker 6 GiB
+
+## Phạm vi
+
+Hai lượt khôi phục độc lập trên Docker từ cùng bộ `bankstress` đã dừng, ngày chốt 18/12/2026. Bronze và Silver nạp lại 435 ngày cho ba bảng giao dịch (12.084.000 tài khoản, 6.042.000 thẻ, 5.035.000 trực tuyến). Các bảng snapshot, SFTP, Gold và dbt xử lý ngày chốt. Airflow đồng bộ PostgreSQL rồi đối soát dữ liệu đã xuất bản. Nguồn CDC đã được hợp nhất từ trước.
+
+Đây là backfill 23.161.000 giao dịch và đồng bộ lại **cùng ngày** trên đích PostgreSQL đã có dữ liệu. Thời gian đồng bộ bao gồm đọc hai snapshot, tìm thay đổi và cập nhật trạng thái. Không dùng số giao dịch nguồn chia cho thời gian đồng bộ để suy ra tốc độ COPY lần đầu.
+
+## Cấu hình thử nghiệm
+
+Giữ giới hạn Spark worker 6.144 MiB, không swap, hai slot Airflow và Spark local trên một máy như [Phase 7.3](SPARK_MEMORY.md). PostgreSQL và các container khác có ngân sách riêng. Chỉ thay cấu hình của hai task giữ trọn hai slot trong DAG `ops_serving_sync_dag`.
+
+| Tham số | compact | serving |
+|---|---:|---:|
+| Luồng JVM local | 4 | 4 |
+| Heap mỗi ứng dụng (MiB) | 2.304 | 3.328 |
+| Phân vùng shuffle ban đầu | 32 | 96 |
+| Kích thước đích khi AQE gộp phân vùng | Mặc định | 16 MiB |
+
+[Chính sách Airflow](../airflow/plugins/spark_resources.py) kích hoạt bằng `BANK_SPARK_SERVING_TUNED=1` trong chế độ compact. Cả hai lượt dùng cùng logic [đồng bộ](../code_etl/serving/sync_postgres.py), gồm so sánh toàn phần hai snapshot theo khóa để bắt cả dòng xóa, COPY, khóa và commit theo bảng. Tăng heap khi không có task Spark khác trong pool, đồng thời chia nhỏ phần dữ liệu mỗi task Spark phải sắp xếp.
+
+Với `fraud_risk_txn_current` và `aml_monitoring_current`, [đối soát](../code_etl/shared/ops/e2e_reconciliation.py) phân vùng theo khóa sau khi chiếu các cột cần so sánh và hợp nhất các nguồn, trước khi đếm theo khóa. Cách này giới hạn số khóa trong mỗi nhóm dữ liệu đầu vào của phép tổng hợp. Vẫn so sánh từng khóa giữa PostgreSQL, Iceberg và Gold, kiểm tra trùng, thiếu, sai nội dung và sai ngày. Các truy vấn theo danh sách khóa thay đổi giữ nguyên đường xử lý cũ.
+
+## Kết quả
+
+| Giai đoạn | compact (s) | serving (s) | Thay đổi |
+|---|---:|---:|---:|
+| Bronze | 221.19 | 242.59 | +9.7% |
+| Silver | 204.47 | 156.49 | -23.5% |
+| Gold | 587.13 | 1134.86 | +93.3% |
+| dbt | 126.55 | 146.79 | +16.0% |
+| Đồng bộ PostgreSQL | 99.89 | 81.33 | -18.6% |
+| Đối soát trong DAG | 210.77 | 189.17 | -10.2% |
+| DAG Serving | 322.46 | 282.10 | -12.5% |
+| Airflow E2E | 1482.19 | 1986.88 | +34.1% |
+
+Đo một lần mỗi cấu hình. E2E tính từ DAG Bronze đầu tiên tới khi DAG Serving kết thúc, bao gồm thời gian chuyển DAG. Bronze ghi thời gian DAG dài nhất. Hai task đồng bộ và đối soát nằm trong DAG Serving. Khởi tạo, kiểm tra contract và đối soát độc lập toàn lịch sử nằm ngoài E2E.
+
+| Bộ nhớ worker khi chạy DAG Serving | compact | serving |
+|---|---:|---:|
+| Đỉnh working set (GiB) | 3.94 | 2.88 |
+| Đỉnh ẩn danh (GiB) | 3.24 | 2.84 |
+| Đỉnh swap (GiB) | 0.00 | 0.00 |
+| CPU tích lũy (s) | 969.13 | 880.50 |
+
+Working set là memory.current trừ inactive_file, lấy mẫu cgroup mỗi giây. Giới hạn 6 GiB áp dụng cho worker, không bao gồm PostgreSQL và các dịch vụ khác.
+
+### Cách đọc kết quả
+
+- Tổng thời gian hai task giảm từ 310,65 xuống 270,51 giây. DAG Serving giảm 12,5% và working set đỉnh giảm 26,7%. Không có OOM hay swap. Cả hai lần worker đều chạm giới hạn 6 GiB ở các bước trước Serving.
+- Trong đối soát, bảng `fraud_risk_txn_current` giảm từ 58,81 xuống 53,40 giây. Bảng `aml_monitoring_current` tăng từ 60,90 lên 65,60 giây. Mỗi bảng có 12.084.000 dòng. Số dòng cảnh báo `RowBasedKeyValueBatch` trong log task giảm từ 18 xuống 0. Số cảnh báo không đo lượng dữ liệu ghi tạm xuống đĩa.
+- E2E tăng 504,69 giây. Riêng Gold tăng 547,74 giây dù cấu hình và mã Gold không đổi. Máy chủ dùng chung có lúc đạt 100% CPU và chỉ còn khoảng 1,2 GiB RAM trống trong lượt sau. Một lần đo mỗi bên không đủ để quy toàn bộ chênh lệch cho cấu hình mới. Giữ cấu hình mới ở chế độ tùy chọn.
+
+### Kiểm tra dữ liệu
+
+Cả hai lượt có 8 DAG, 47 task thành công ngay lần đầu. Đã kiểm tra 23 bảng JDBC, 37 đích Silver/Gold, số dòng và 435 phân vùng thay đổi của từng snapshot giao dịch. Cả 21 bảng đồng bộ qua đường delta, không có dòng nào cần sao chép. Đối soát trong DAG đạt 36/36 ở mỗi lượt. Bộ thử Spark riêng kiểm tra khóa ghép, NULL, thêm, sửa, xóa, khóa trùng hoặc thiếu, sai nội dung và sai ngày.
+
+Sau E2E, chạy lại 34 contract gốc ở mốc 09:00 ICT ngày 19/12/2026 theo [cơ chế kiểm thử lịch sử](../scripts/benchmark/replay_contracts.py). Cả hai lượt đạt 34/34 contract và 173/173 phép kiểm, không thay đổi ngưỡng. Bước đối soát toàn lịch sử độc lập dùng cấu hình kiểm chứng chung cho cả hai lượt, không dùng kết quả lưu của DAG.
+
+## Chạy lại
+
+Dùng môi trường và bộ dữ liệu mô tả tại [Airflow I/O](AIRFLOW_IO.md). Chọn tên project chưa có container hay volume. Lệnh clone gắn volume nguồn ở chế độ chỉ đọc. Không chạy đồng thời hai lượt trên cùng máy.
+
+```powershell
+foreach ($mode in @('compact', 'serving')) {
+    $lab = if ($mode -eq 'compact') { 'bankdrair741' } else { 'bankdrair742' }
+    python -m scripts.benchmark.io_performance $lab clone
+    if ($LASTEXITCODE) { throw "Clone failed $lab" }
+    python -m scripts.benchmark.spark_memory $mode $lab --large
+    if ($LASTEXITCODE) { throw "Inspect $lab" }
+    python -m scripts.airflow_ha $lab stop
+    if ($LASTEXITCODE) { throw "Stop failed $lab" }
+}
+```
+
+Báo cáo tại `docker/.runtime/dr/<lab>-mem<mode>large.json` gồm thời gian của từng DAG và task, chỉ số cgroup, số bảng, số dòng, contract và đối soát. `stop` chỉ dừng dịch vụ. Sau khi lưu báo cáo, kiểm tra nhãn project, mạng nội bộ và volume trước khi xóa riêng từng lab. Giữ nguyên các volume nguồn `bankstress`.

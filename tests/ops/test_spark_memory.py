@@ -16,6 +16,7 @@ PLUGINS = ha.ROOT / "airflow/plugins"
 
 @pytest.fixture
 def profile(monkeypatch):
+    monkeypatch.delenv("BANK_SPARK_SERVING_TUNED", raising=False)
     for flag in ("BANK_SPARK_COMPACT", "BANK_ETL_BATCHED", "BANK_IO_BATCHED"):
         monkeypatch.setenv(flag, "1")
     return runpy.run_path(str(PLUGINS / "spark_resources.py"))["spark_task"]
@@ -116,3 +117,21 @@ def test_local_id_collision_across_distinct_tasks():
         application_count([first, dict(first, application="local-123")])
     with pytest.raises(ValueError, match="task identity"):
         application_count([{"application": "local-123"}])
+
+
+@pytest.mark.parametrize("job", ["serving/sync_postgres.py", "shared/ops/e2e_reconciliation.py"])
+def test_tuned_serving_uses_exclusive_heap_and_bounded_shuffle(profile, monkeypatch, job):
+    command = runpy.run_path(str(PLUGINS / "ingestion_batches.py"))["LOCAL_SERVING"]
+    command += " --conf spark.sql.shuffle.partitions=32"
+    command += " /opt/project/code_etl/" + job + " --cob_dt {{ day }}"
+    gold = profile("gold", command)
+    monkeypatch.setenv("BANK_SPARK_SERVING_TUNED", "1")
+    opts = profile("serving", command)
+    assert opts["pool_slots"] == 2
+    flags = shlex.split(opts["bash_command"])
+    assert flags[flags.index("--driver-memory") + 1] == "3328m"
+    assert [v for v in flags if v.startswith("spark.sql.shuffle.partitions=")] == ["spark.sql.shuffle.partitions=96"]
+    assert "spark.banking.mirrorPartitions=96" in flags
+    assert "spark.sql.adaptive.advisoryPartitionSizeInBytes=16m" in flags
+    assert opts["bash_command"].endswith("--cob_dt {{ day }}")
+    assert profile("gold", command) == gold

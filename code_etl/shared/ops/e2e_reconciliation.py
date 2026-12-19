@@ -48,7 +48,7 @@ def jdbc(spark, query, partition=None):
     return reader.load()
 
 
-def compare(frames, keys, columns, amount=None, *, expected_day=None):
+def compare(frames, keys, columns, amount=None, *, expected_day=None, partitions=None):
     """Group all sides together. Missing keys cannot cancel duplicates or compensating errors."""
 
     # Equal values may have different Spark encodings (e.g. INT vs BIGINT
@@ -80,6 +80,13 @@ def compare(frames, keys, columns, amount=None, *, expected_day=None):
         )
 
     union = reduce(lambda a, b: a.unionByName(b), [project(n, df) for n, df in frames.items()])
+    # Almost every input key is unique per mirror. Partition the narrow
+    # projections together before aggregation to avoid building large partial
+    # hash maps in each input partition. Keep the same per-key checks below.
+    if partitions is not None:
+        if partitions < 1:
+            raise ValueError("Expected positive mirror partition count")
+        union = union.repartition(partitions, *keys)
     grouped = union.groupBy(*keys).agg(
         *[F.count(F.when(F.col("_side") == n, 1)).alias(n) for n in frames],
         F.min("_sig").alias("lo"),
@@ -362,7 +369,12 @@ def mirror(spark, spec, day, gold_table=None, dirty=None):
         if set(gold.columns) != set(ice.columns):
             raise ValueError(f"Gold schema mismatch for {table}")
         sides["gold"] = gold.select(*[F.col(f.name).cast(f.dataType).alias(f.name) for f in ice.schema.fields])
-    result = compare(sides, keys, columns, expected_day=day if "cob_dt" in ice.columns else None)
+    partitions = None
+    if dirty is None and spec["name"] in TRACKED:
+        setting = spark.sparkContext.getConf().get("spark.banking.mirrorPartitions")
+        if setting is not None:
+            partitions = int(setting)
+    result = compare(sides, keys, columns, expected_day=day if "cob_dt" in ice.columns else None, partitions=partitions)
     if dirty is not None:
         result["verified_snapshot"] = 1
         result["rows_requested"] = len(dirty)

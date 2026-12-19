@@ -159,6 +159,15 @@ def test_spark_detects_compensating_amounts_missing_keys_and_overlap():
         assert failures(compare({"a": dated, "b": dated}, ["id"], ["cob_dt"], expected_day="2026-12-18")) == [
             "wrong_day"
         ]
+        # A missing key and a duplicate can cancel in totals. Check both paths
+        # against the same three-way input, including a payload and date fault.
+        clean = spark.sql("SELECT 1 id, date '2026-12-18' cob_dt UNION ALL SELECT 2, date '2026-12-18'")
+        sides = {"iceberg": clean, "gold": clean, "postgres": clean.where("id = 1").union(dated)}
+        expected = compare(sides, ["id"], ["cob_dt"], expected_day="2026-12-18")
+        assert set(failures(expected)) == {"missing_postgres", "duplicate_postgres", "payload", "wrong_day"}
+        assert compare(sides, ["id"], ["cob_dt"], expected_day="2026-12-18", partitions=3) == expected
+        with pytest.raises(ValueError, match="positive"):
+            compare(sides, ["id"], ["cob_dt"], partitions=0)
         hist = spark.sql("""SELECT * FROM VALUES
             (1,date '2026-01-01',date '2026-01-31',0),
             (1,date '2026-01-10',date '2026-01-11',0),

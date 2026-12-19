@@ -84,3 +84,5 @@ Lệnh stop giữ lại dữ liệu để điều tra. Sau khi lưu báo cáo, c
 ## Grafana
 
 [Dashboard Spark](../docker/monitoring/grafana/dashboards/spark-memory.json) dùng UID `banking-spark-memory`. [Exporter](../scripts/cdc_exporter.py) đọc báo cáo `docker/.runtime/dr/bankdrair*-mem*.json`. Tệp `*-usage.json` lưu thêm số liệu theo giai đoạn. Nạp lại exporter và dashboard khi cập nhật. Các ô so sánh cần có đủ hai lượt thành công cùng quy mô.
+
+Xem [Phase 7.4 – benchmark PostgreSQL và đối soát](SERVING_RECONCILIATION.md) để so sánh hai cấu hình Serving ở cùng giới hạn 6 GiB.

@@ -28,7 +28,7 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg, *, batched=False, io_batched=False, compact=False):
+def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tuned=False):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
     if compact:
@@ -64,6 +64,7 @@ def configure(cfg, *, batched=False, io_batched=False, compact=False):
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_SPARK_SERVING_TUNED"] = "1" if serving_tuned else "0"
         env["BANK_SPARK_COMPACT"] = "1" if compact else "0"
         env["BANK_IO_BATCHED"] = "1" if io_batched else "0"
         env["BANK_ETL_BATCHED"] = "1" if batched else "0"
@@ -120,7 +121,7 @@ def setup(p, *, batched=False, io_batched=False, compact=False):
     services(p, batched=batched, io_batched=io_batched, compact=compact)
 
 
-def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200000):
+def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200000, serving_tuned=False):
     project(p)
     require(
         sql(p, "airflow", "select count(*) from dag_run where state in ('queued','running')") == "0", "idle metadata"
@@ -130,6 +131,8 @@ def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200
         "restored account transactions",
     )
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
+    if serving_tuned:
+        require(compact, "tuned Serving requires compact mode")
     if compact:
         require(batched and io_batched, "compact grouped DAGs")
         sql(
@@ -141,7 +144,13 @@ def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200
         )
     start(p, ["spark-worker-1", "dbt", "redis"], configure=lambda cfg: configure(cfg, compact=compact))
     docker("exec", "-d", p + "-spark-worker-1", "python3", "/adapter.py", "serve", "banking-spark-worker-1")
-    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched, io_batched=io_batched, compact=compact))
+    start(
+        p,
+        APPS,
+        configure=lambda cfg: configure(
+            cfg, batched=batched, io_batched=io_batched, compact=compact, serving_tuned=serving_tuned
+        ),
+    )
     start(p, ["gateway"], configure=configure)
     until(lambda: heartbeat(p) and health(p), "HA processes ready")
     until(lambda: metadata(p, "select count(*) from import_error") == "0", "DAG imports")

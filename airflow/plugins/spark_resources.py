@@ -46,6 +46,18 @@ def spark_task(kind, command):
             "spark.driver.extraJavaOptions",
         }:
             raise ValueError("Unexpected spark-submit option " + flag)
+    if kind == "serving" and os.getenv("BANK_SPARK_SERVING_TUNED") == "1":
+        # Serving has both pool slots to itself. Leave room for Python, the
+        # worker daemon, direct buffers and the page cache under the 6 GiB cap.
+        heap = 3328
+        overrides = {
+            "spark.sql.shuffle.partitions": "96",
+            "spark.sql.adaptive.advisoryPartitionSizeInBytes": "16m",
+            "spark.banking.mirrorPartitions": "96",
+        }
+        sql = [arg for value in sql[1::2] if value.partition("=")[0] not in overrides for arg in ("--conf", value)]
+        for key, setting in overrides.items():
+            sql.extend(["--conf", f"{key}={setting}"])
     flags = [
         "--master",
         f"local[{cores}]",
