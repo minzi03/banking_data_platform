@@ -29,10 +29,13 @@ from utils.sql_renderer import render_sql
 from utils.yaml_loader import load_config
 
 
-def parse_arguments():
+def parse_arguments(*, batch=False):
     """Đọc các tham số dòng lệnh khi chạy job."""
     parser = argparse.ArgumentParser(description="Bronze JDBC Ingestion Job")
-    parser.add_argument("--config", required=True, help="Đường dẫn đến file cấu hình YAML")
+    if batch:
+        parser.add_argument("--domain", choices=("card_crm", "core_banking", "digital_banking"), required=True)
+    else:
+        parser.add_argument("--config", required=True, help="Đường dẫn đến file cấu hình YAML")
     parser.add_argument("--cob_dt", required=True, help="Ngày xử lý dữ liệu (định dạng YYYY-MM-DD)")
     parser.add_argument("--jdbc_url", required=True, help="Chuỗi kết nối JDBC đến database nguồn")
     parser.add_argument("--db_user", required=True, help="Tên đăng nhập database")

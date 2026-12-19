@@ -13,6 +13,7 @@ from datetime import date, timedelta
 import pendulum
 from cob_dt import COB_DT, cob_dt_from_context, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
+from ingestion_batches import IO_BATCHED, LOCAL_SERVING
 from pipeline_run_audit import PipelineRun, insert_run
 
 from airflow import DAG
@@ -68,6 +69,9 @@ SPARK_SUBMIT = (
     "--conf spark.executor.memory=768m "
     "--conf spark.executor.cores=1"
 )
+
+if IO_BATCHED:
+    SPARK_SUBMIT = LOCAL_SERVING
 
 dag = DAG(
     DAG_ID,
@@ -125,6 +129,8 @@ audit_failed = PythonOperator(
 # ---------------------------------------------------------------------------
 sync_serving = BashOperator(
     task_id="sync_serving_to_postgres",
+    retries=1 if IO_BATCHED else 0,
+    retry_delay=timedelta(seconds=30),
     bash_command=(
         f"{SPARK_SUBMIT} {APPLICATION_PATH} --cob_dt {COB_DT} --workers 2 "
         "{{ '--full' if dag_run and dag_run.conf.get('full_sync') is true else '' }}"
@@ -148,7 +154,7 @@ wait_cdc = SqlSensor(
 reconcile_published = BashOperator(
     task_id="reconcile_published_data",
     bash_command=(
-        f"{SPARK_SUBMIT} --conf spark.sql.shuffle.partitions=96 "
+        f"{SPARK_SUBMIT} --conf spark.sql.shuffle.partitions={32 if IO_BATCHED else 96} "
         "--conf spark.sql.adaptive.coalescePartitions.enabled=true "
         "--conf spark.sql.defaultCatalog=spark_catalog "
         '/opt/project/code_etl/shared/ops/e2e_reconciliation.py --cob_dt "$REPORT_DAY" '

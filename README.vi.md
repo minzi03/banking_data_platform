@@ -115,6 +115,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [Benchmark Spark ETL](docs/ETL_PERFORMANCE.md) so sánh hai lượt Airflow trên 2,3 triệu giao dịch và kiểm thử tải Silver, Gold trên bộ dữ liệu bảy ngày.
 
+[Benchmark Bronze và Serving trên Airflow](docs/AIRFLOW_IO.md) đo nạp JDBC theo nhóm, đồng bộ PostgreSQL, phục hồi sau khi ghi một phần và nạp lại lịch sử.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

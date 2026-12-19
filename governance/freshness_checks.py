@@ -78,6 +78,8 @@ class FreshnessChecker:
         table: str,
         sla_hours: int = 24,
         date_column: str = "_ingested_at",
+        *,
+        reference_time: datetime | None = None,
     ) -> FreshnessResult:
         """
         Check if data is fresh within SLA.
@@ -140,7 +142,7 @@ class FreshnessChecker:
                 )
 
             instant, last_updated_str = reference
-            age_hours = (datetime.now(timezone.utc) - instant).total_seconds() / 3600
+            age_hours = ((reference_time or datetime.now(timezone.utc)) - instant).total_seconds() / 3600
             return FreshnessResult(
                 check_name="freshness",
                 status="FAIL" if age_hours > sla_hours else "PASS",

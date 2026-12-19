@@ -349,6 +349,7 @@ def upsert_table(
         stmt = conn.createStatement()
         result = _publish(spark, conn, stmt, source_table, target_table, keys, day, full, reload_day, replace_day)
         conn.commit()
+        log.info("IO_COMMIT %s rows=%s", target_table, result)
         return result
     except Exception:
         conn.rollback()

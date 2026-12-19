@@ -6,6 +6,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 from scripts.disaster_recovery import METRICS, ROOT, atomic, docker, inventory, record, wait_ready
 from scripts.dr_stack import start
@@ -27,7 +28,7 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg, *, batched=False):
+def configure(cfg, *, batched=False, io_batched=False):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
     cfg["volumes"]["dispatch"] = {}
@@ -59,6 +60,7 @@ def configure(cfg, *, batched=False):
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_IO_BATCHED"] = "1" if io_batched else "0"
         env["BANK_ETL_BATCHED"] = "1" if batched else "0"
         env.update(
             AIRFLOW__CORE__EXECUTOR="CeleryExecutor",
@@ -95,7 +97,7 @@ def configure(cfg, *, batched=False):
         add(name, s)
 
 
-def setup(p, *, batched=False):
+def setup(p, *, batched=False, io_batched=False):
     project(p)
     require(
         not inventory(p)
@@ -110,22 +112,22 @@ def setup(p, *, batched=False):
     }
     require(len(restore_ids) == 1 and bool(re.fullmatch("[a-f0-9]{32}", restore_ids.pop())), "matched backup volumes")
     start(p, ["postgres", "minio", "spark-master", "sftp", "iceberg-rest", "trino"])
-    services(p, batched=batched)
+    services(p, batched=batched, io_batched=io_batched)
 
 
-def services(p, *, batched=False):
+def services(p, *, batched=False, io_batched=False, accounts=1200000):
     project(p)
     require(
         sql(p, "airflow", "select count(*) from dag_run where state in ('queued','running')") == "0", "idle metadata"
     )
     require(
-        sql(p, "banking_db", "select count(*) from core_banking.txn_account") == "1200000",
+        sql(p, "banking_db", "select count(*) from core_banking.txn_account") == str(accounts),
         "restored account transactions",
     )
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
     start(p, ["spark-worker-1", "dbt", "redis"], configure=configure)
     docker("exec", "-d", p + "-spark-worker-1", "python3", "/adapter.py", "serve", "banking-spark-worker-1")
-    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched))
+    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched, io_batched=io_batched))
     start(p, ["gateway"], configure=configure)
     until(lambda: heartbeat(p) and health(p), "HA processes ready")
     until(lambda: metadata(p, "select count(*) from import_error") == "0", "DAG imports")
@@ -143,16 +145,21 @@ def metadata(p, q):
     return sql(project(p), "airflow", q)
 
 
-def trigger(p, dags, run):
+def trigger(p, dags, run, *, day=DAY, backfill=None, full_sync=False):
     if not re.fullmatch(r"ha_[a-z0-9_]+", run) or not set(dags).issubset(
         {d for group in STAGES for d in group} | {"air_ha_probe", "cdc_consolidation_pipeline"}
     ):
         raise ValueError("Unexpected trigger")
+    conf = {"cob_dt": date.fromisoformat(day).isoformat(), "full_reconciliation": True}
+    if full_sync:
+        conf["full_sync"] = True
+    if backfill:
+        conf["backfill_from"] = date.fromisoformat(backfill).isoformat()
     names = ",".join("'" + d + "'" for d in dags)
     metadata(p, f"UPDATE dag SET is_paused=false WHERE dag_id IN ({names})")
     code = f"""from airflow.api.common.trigger_dag import trigger_dag
 for dag in {list(dags)!r}:
-    trigger_dag(dag,run_id='{run}',conf={{'cob_dt':'{DAY}','full_reconciliation':True}})
+    trigger_dag(dag,run_id='{run}',conf={conf!r})
 """
     docker("exec", p + "-web2", "python", "-c", code)
 

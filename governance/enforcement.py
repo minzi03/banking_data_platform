@@ -119,10 +119,14 @@ class ContractEnforcer:
     6. Referential integrity (referential_integrity)
     """
 
-    def __init__(self, *, as_of: date | None = None):
+    def __init__(self, *, as_of: date | None = None, reference_time: datetime | None = None):
         # Spark sessions use UTC, while business dates roll over at midnight ICT.
         # Capture a single clock value for every contract in a validation run.
-        self.as_of = as_of or datetime.now(timezone(timedelta(hours=7))).date()
+        if reference_time is not None and reference_time.utcoffset() is None:
+            raise ValueError("Expected a timezone-aware reference time")
+        self.reference_time = reference_time
+        ict = timezone(timedelta(hours=7))
+        self.as_of = as_of or (reference_time or datetime.now(ict)).astimezone(ict).date()
 
     def validate_before_write(
         self,
@@ -546,7 +550,9 @@ class ContractEnforcer:
             from governance.freshness_checks import FreshnessChecker
 
             checker = FreshnessChecker()
-            fres = checker.check_freshness(spark, table_name, sla_hours, date_column)
+            fres = checker.check_freshness(
+                spark, table_name, sla_hours, date_column, reference_time=self.reference_time
+            )
 
             if fres.status == "FAIL":
                 result.add_check(

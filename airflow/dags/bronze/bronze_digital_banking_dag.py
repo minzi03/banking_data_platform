@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task
+from ingestion_batches import IO_BATCHED, ingestion_command
 from jdbc_conn_utils import jdbc_jinja_args
 
 from airflow import DAG
@@ -53,34 +54,43 @@ jdbc = jdbc_jinja_args(CONN_ID)
 dag_start = make_start_flag_task("dag_start", DAG_ID, "bronze", dag, cob_dt=COB_DT, check_demo_day=True)
 
 with TaskGroup("ingest_all", dag=dag) as ingest_all:
-    for config_file in sorted(CONFIG_DIR.glob("*.yml")):
-        config = yaml.safe_load(config_file.read_text())
-        table_name = config["target"]["table"]
-        remote_cfg = f"{CONFIG_DIR}/{config_file.name}"
-
-        cmd = (
-            f"/usr/bin/docker exec -e DB_PASSWORD banking-spark-worker-1 "
-            f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
-            f"--conf spark.driver.memory=512m "
-            f"--conf spark.executor.memory=768m "
-            f"--conf spark.executor.cores=1 "
-            f"{SPARK_APPLICATION} "
-            f"--config {remote_cfg} "
-            f"--cob_dt {COB_DT} "
-            f"--jdbc_url '{jdbc['jdbc_url']}' "
-            f"--db_user '{jdbc['db_user']}'"
-        )
-        # ADR-0018: lần nạp đầu truyền conf backfill_from; chỉ job incremental nhận tham số này.
-        if config["load"]["strategy"] == "incremental":
-            cmd += f" {BACKFILL_FROM_ARG}"
-
+    if IO_BATCHED:
         BashOperator(
-            task_id=f"ingest_{table_name}",
-            bash_command=cmd,
+            task_id="jdbc_batch",
+            bash_command=ingestion_command(CONFIG_DIR.name, jdbc, COB_DT, BACKFILL_FROM_ARG),
             env={"DB_PASSWORD": jdbc["db_password"]},
             append_env=True,
             dag=dag,
         )
+    else:
+        for config_file in sorted(CONFIG_DIR.glob("*.yml")):
+            config = yaml.safe_load(config_file.read_text())
+            table_name = config["target"]["table"]
+            remote_cfg = f"{CONFIG_DIR}/{config_file.name}"
+
+            cmd = (
+                f"/usr/bin/docker exec -e DB_PASSWORD banking-spark-worker-1 "
+                f"/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client "
+                f"--conf spark.driver.memory=512m "
+                f"--conf spark.executor.memory=768m "
+                f"--conf spark.executor.cores=1 "
+                f"{SPARK_APPLICATION} "
+                f"--config {remote_cfg} "
+                f"--cob_dt {COB_DT} "
+                f"--jdbc_url '{jdbc['jdbc_url']}' "
+                f"--db_user '{jdbc['db_user']}'"
+            )
+            # ADR-0018: lần nạp đầu truyền conf backfill_from; chỉ job incremental nhận tham số này.
+            if config["load"]["strategy"] == "incremental":
+                cmd += f" {BACKFILL_FROM_ARG}"
+
+            BashOperator(
+                task_id=f"ingest_{table_name}",
+                bash_command=cmd,
+                env={"DB_PASSWORD": jdbc["db_password"]},
+                append_env=True,
+                dag=dag,
+            )
 
 dag_end = make_end_flag_task("dag_end", DAG_ID, "bronze", dag, cob_dt=COB_DT)
 

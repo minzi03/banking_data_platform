@@ -171,6 +171,40 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def io_metrics(directory):
+    """Report only the latest completed trial for each isolated mode."""
+    lines = []
+    for mode in ("base", "tuned", "stress", "fault"):
+        reports = (json.loads(path.read_text(encoding="utf-8")) for path in directory.glob(f"bankdrair*-io{mode}.json"))
+        report = max(reports, key=lambda row: row["finished"], default=None)
+        if not report:
+            continue
+        fields = ["ok", "finished"]
+        if report["ok"]:
+            fields.extend(["contracts", "checks", "reconciled", "transactions"])
+            if mode == "fault":
+                fields.extend(["jdbc_batch", "sync_postgres"])
+            else:
+                fields.extend(
+                    [
+                        "dags",
+                        "seconds",
+                        "bronze",
+                        "silver",
+                        "gold",
+                        "dbt",
+                        "serving",
+                        "jdbc_apps",
+                        "sync_serving_to_postgres",
+                        "reconcile_published_data",
+                        "peak_bytes",
+                        "cpu_seconds",
+                    ]
+                )
+        lines.extend(f'bank_io_{key}{{mode="{mode}"}} {float(report[key])}' for key in fields)
+    return lines
+
+
 def etl_metrics(directory):
     lines = []
     for mode in ("base", "tuned", "stress"):
@@ -369,6 +403,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("io_performance", lambda: io_metrics(Path("/dr"))))
         sources.append(("etl_performance", lambda: etl_metrics(Path("/dr"))))
         sources.append(("airflow_ha", lambda: airflow_ha_metrics(Path("/dr"))))
         sources.append(("compliance", lambda: compliance_metrics(Path("/dr"))))

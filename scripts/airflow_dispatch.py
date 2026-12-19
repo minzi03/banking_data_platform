@@ -4,6 +4,7 @@
 import json
 import os
 import shlex
+import signal
 import socket
 import socketserver
 import subprocess
@@ -62,20 +63,40 @@ def command(name, argv):
     raise ValueError("Unexpected application")
 
 
+def failure_point(argv):
+    # Only the isolated lab adapter serves these commands. Arm one process at a time.
+    for path, event in (("/jdbc_batch.py", b"JDBC_JOB {"), ("/sync_postgres.py", b"IO_COMMIT ")):
+        if any(arg.endswith(path) for arg in argv):
+            marker = Path("/dispatch/fail-" + Path(path).stem)
+            try:
+                marker.unlink()
+            except FileNotFoundError:
+                return None
+            return event
+    return None
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         argv, env = json.loads(self.rfile.readline(65536))
         if set(env) - {"DB_PASSWORD", "PII_HASH_SALT", "SFTP_HOST", "SFTP_PORT", "SFTP_USER", "SFTP_PASSWORD"}:
             raise ValueError("Unexpected environment")
         name = self.server.name
+        fault = failure_point(argv) if name == SPARK else None
         with subprocess.Popen(
             command(name, argv),
             cwd="/opt/project" if name == SPARK else "/usr/src/dbt",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env={**os.environ, **env},
+            start_new_session=True,
         ) as proc:
-            for line in proc.stdout:
+            for output in proc.stdout:
+                line = output
+                if fault and fault in line:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    line = b"IO_FAULT after " + fault + b"\n"
+                    fault = None
                 try:
                     self.wfile.write(json.dumps({"line": line.decode(errors="replace")}).encode() + b"\n")
                 except OSError:

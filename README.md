@@ -925,6 +925,8 @@ consolidation_watermark:
 
 [Spark ETL benchmarks](docs/ETL_PERFORMANCE.md) compare Airflow runs on 2.3M transactions and stress-test Silver and Gold on the seven-day fixture.
 
+[Airflow ingestion and Serving benchmarks](docs/AIRFLOW_IO.md) cover grouped JDBC reads, PostgreSQL publication, retries after partial writes and a full historical backfill.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:
