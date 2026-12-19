@@ -84,7 +84,7 @@ def test_fault_marker_is_one_shot(monkeypatch, tmp_path):
 def test_historical_clock_still_detects_stale_data(monkeypatch):
     from governance import freshness_checks
 
-    monkeypatch.setattr(freshness_checks.F, "max", lambda *a: MagicMock())
+    monkeypatch.setattr(freshness_checks, "F", MagicMock())
     spark = MagicMock()
     frame = spark.table.return_value
     frame.columns = ["cob_dt"]
