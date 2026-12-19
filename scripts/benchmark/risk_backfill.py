@@ -64,7 +64,8 @@ def write_seconds(lines, name):
         matches = [line for line in lines if marker in line]
         if len(matches) != 1:
             raise ValueError("Missing or repeated write marker for " + table)
-        stamps.append(datetime.fromisoformat(matches[0].split("]", 1)[0].removeprefix("[")))
+        stamp = matches[0].split("]", 1)[0].removeprefix("[")
+        stamps.append(datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%f%z"))
     seconds = (stamps[1] - stamps[0]).total_seconds()
     if seconds <= 0:
         raise ValueError("Invalid write duration")
