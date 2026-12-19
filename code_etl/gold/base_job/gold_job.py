@@ -183,6 +183,26 @@ def validate_config(config: dict):
         raise ValueError(f"Loại job không hợp lệ '{job_type}'. Phải là một trong: {VALID_JOB_TYPES}")
 
 
+# Limit the direct layout to large single-day snapshots. The one-file churn
+# partition is much smaller than the two transaction-grain risk partitions.
+CLUSTER_PARTS = {"churn_prediction": 1, "aml_monitoring": 2, "fraud_risk_txn": 2}
+
+
+def clustered_write(df, target, parts):
+    """Cluster on the original pruning keys before Iceberg commits the partition."""
+    keys = ZORDER_COLUMNS[target.split(".")[-1]]
+    ordered = df.repartitionByRange(parts, *keys).sortWithinPartitions(*keys)
+    # The target date is constant. A hash exchange on cob_dt here would send
+    # every row back to a single task and discard the range layout.
+    (
+        ordered.writeTo(target)
+        .option("distribution-mode", "none")
+        .option("use-table-distribution-and-ordering", "false")
+        .option("target-file-size-bytes", str(256 * 1024 * 1024))
+        .overwritePartitions()
+    )
+
+
 def run_gold_job(spark, config: dict, cob_dt: str, logger):
     """
     Thực thi Gold job: chạy SQL transform rồi ghi đè partition ngày cob_dt.
@@ -192,7 +212,7 @@ def run_gold_job(spark, config: dict, cob_dt: str, logger):
     - Không ảnh hưởng dữ liệu các ngày khác
     - Idempotent: chạy lại cùng ngày cho ra kết quả như nhau
 
-    Sau khi ghi, sắp xếp lại file của partition vừa ghi
+    Có thể sắp xếp ngay lúc ghi. Mặc định sắp xếp lại file của partition vừa ghi
     (optimize_written_partition) — lỗi ở bước này không làm job fail.
 
     Trước khi transform: assert snapshot nguồn tồn tại (fail loud).
@@ -204,7 +224,22 @@ def run_gold_job(spark, config: dict, cob_dt: str, logger):
     assert_source_snapshots(spark, config, cob_dt, logger)
 
     result_df = load_source_df(spark, config, cob_dt)
+    parts = CLUSTER_PARTS.get(target.split(".")[-1])
+    if parts and spark.sparkContext.getConf().get("spark.banking.goldClusteredWrite") == "true":
+        from pyspark import StorageLevel
 
+        # The nonempty check, range sampling and write can otherwise execute
+        # the historical joins repeatedly. Do not reserve heap for cached rows.
+        result_df.persist(StorageLevel.DISK_ONLY)
+        try:
+            publish(spark, result_df, target, config, cob_dt, job_type, logger, parts)
+        finally:
+            result_df.unpersist(blocking=True)
+    else:
+        publish(spark, result_df, target, config, cob_dt, job_type, logger, None)
+
+
+def publish(spark, result_df, target, config, cob_dt, job_type, logger, parts):
     assert_non_empty(result_df, config, cob_dt, logger)
 
     # Create the target explicitly before writing.  Iceberg's V2 writer cannot
@@ -219,6 +254,10 @@ def run_gold_job(spark, config: dict, cob_dt: str, logger):
         guard_and_evolve(spark, result_df, target, logger)
 
     logger.info(f"[{job_type}] Đang ghi vào {target} bằng overwritePartitions (an toàn theo partition)")
+    if parts:
+        clustered_write(result_df, target, parts)
+        logger.info(f"GOLD_CLUSTERED target={target} ranges={parts} cob_dt={cob_dt}")
+        return
     result_df.writeTo(target).overwritePartitions()
     logger.info(f"[{job_type}] Ghi hoàn tất cho {target}")
 

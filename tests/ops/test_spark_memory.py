@@ -16,6 +16,7 @@ PLUGINS = ha.ROOT / "airflow/plugins"
 
 @pytest.fixture
 def profile(monkeypatch):
+    monkeypatch.delenv("BANK_SPARK_GOLD_TUNED", raising=False)
     monkeypatch.delenv("BANK_SPARK_SERVING_TUNED", raising=False)
     for flag in ("BANK_SPARK_COMPACT", "BANK_ETL_BATCHED", "BANK_IO_BATCHED"):
         monkeypatch.setenv(flag, "1")
@@ -135,3 +136,31 @@ def test_tuned_serving_uses_exclusive_heap_and_bounded_shuffle(profile, monkeypa
     assert "spark.sql.adaptive.advisoryPartitionSizeInBytes=16m" in flags
     assert opts["bash_command"].endswith("--cob_dt {{ day }}")
     assert profile("gold", command) == gold
+
+
+def test_gold_tuning_does_not_change_other_layers(profile, monkeypatch):
+    command = runpy.run_path(str(PLUGINS / "spark_batches.py"))["command"]
+    cmd = command("gold", [("aml_monitoring", "gold_job.py", "risk/aml_monitoring.yml")], "{{ day }}")
+    assert "goldClusteredWrite" not in profile("gold", cmd)["bash_command"]
+    silver = profile("silver", cmd)
+    monkeypatch.setenv("BANK_SPARK_GOLD_TUNED", "1")
+    opts = profile("gold", cmd)
+    args = shlex.split(opts["bash_command"])
+    assert opts["pool_slots"] == 1
+    assert "spark.banking.goldClusteredWrite=true" in args
+    assert [a for a in args if a.startswith("spark.sql.shuffle.partitions=")] == ["spark.sql.shuffle.partitions=64"]
+    assert "1536m" in args and "local[2]" in args
+    assert profile("silver", cmd) == silver
+
+
+def test_layout_check_allows_file_changes_only():
+    from scripts.benchmark.gold_layout import TABLES, compare
+
+    sample = dict(rows=12, schema=[["id", "bigint"]], checksum="CAFE", files=1)
+    before = dict.fromkeys(TABLES, sample)
+    before["day"] = "2026-12-18"
+    after = {**before, TABLES[0]: dict(sample, files=2)}
+    compare(before, after)
+    for key, value in (("rows", 11), ("schema", []), ("checksum", "CAFF")):
+        with pytest.raises(ValueError, match=key):
+            compare(before, {**after, TABLES[0]: {**sample, key: value}})

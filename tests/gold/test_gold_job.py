@@ -506,3 +506,48 @@ def test_no_delta_optimize_syntax_left_in_etl_code():
         if pattern.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+@pytest.mark.parametrize("table,parts", [("fraud_risk_txn", 2), ("aml_monitoring", 2), ("churn_prediction", 1)])
+def test_clustered_layout_uses_one_partition_commit(table, parts):
+    df = MagicMock()
+    target = "lakehouse.gold." + table
+    keys = ZORDER_COLUMNS[table]
+    sort = df.repartitionByRange.return_value.sortWithinPartitions
+    writer = sort.return_value.writeTo
+    writer.return_value.option.return_value = writer.return_value
+    gold_job.clustered_write(df, target, parts)
+    df.repartitionByRange.assert_called_once_with(parts, *keys)
+    sort.assert_called_once_with(*keys)
+    writer.assert_called_once_with(target)
+    writer.return_value.option.assert_any_call("distribution-mode", "none")
+    writer.return_value.overwritePartitions.assert_called_once()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_clustered_guard_and_cleanup(logger, fail):
+    spark = MagicMock()
+    spark.sparkContext.getConf.return_value.get.return_value = "true"
+    frame = MagicMock()
+    frame.take.return_value = [] if fail else [object()]
+    config = _config(validation={"require_non_empty": True})
+    config["target"]["table"] = "aml_monitoring"
+    with (
+        patch.dict(sys.modules, {"pyspark": MagicMock()}),
+        patch.object(gold_job, "get_target_table", return_value="lakehouse.gold.aml_monitoring"),
+        patch.object(gold_job, "load_source_df", return_value=frame),
+        patch.object(gold_job, "table_exists", return_value=True),
+        patch.object(gold_job, "guard_and_evolve") as guard,
+        patch.object(gold_job, "clustered_write") as write,
+        patch.object(gold_job, "optimize_written_partition") as rewrite,
+    ):
+        if fail:
+            with pytest.raises(RuntimeError):
+                run_gold_job(spark, config, "2026-12-18", logger)
+            write.assert_not_called()
+        else:
+            run_gold_job(spark, config, "2026-12-18", logger)
+            guard.assert_called_once()
+            write.assert_called_once_with(frame, "lakehouse.gold.aml_monitoring", 2)
+        frame.unpersist.assert_called_once_with(blocking=True)
+        rewrite.assert_not_called()

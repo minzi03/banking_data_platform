@@ -1,0 +1,68 @@
+# Phase 7.5 – Tối ưu Gold ở giới hạn 6 GiB
+
+Hai lab Airflow HA dùng bản sao độc lập từ cùng nguồn `bankstress` đã dừng. Mỗi lab có mạng Docker nội bộ, volume riêng và giới hạn Spark worker 6.144 MiB, không swap. Mỗi ứng dụng Gold vẫn dùng `local[2]` với heap 1.536 MiB, chạy tối đa hai ứng dụng đồng thời. PostgreSQL và các dịch vụ khác có ngân sách riêng. Cả hai dùng [Serving Phase 7.4](SERVING_RECONCILIATION.md).
+
+Dữ liệu gồm 12.084.000 giao dịch tài khoản, 6.042.000 giao dịch thẻ và 5.035.000 giao dịch trực tuyến. Bronze và Silver nạp lại 435 ngày từ 10/10/2025 đến 18/12/2026 cho ba bảng này. Gold xử lý ngày chốt 18/12, gồm cả truy vấn đọc lịch sử. Dữ liệu CDC đã được hợp nhất trước.
+
+## Thay đổi
+
+- [Churn](../code_etl/gold/segmentation/churn_prediction.yml) vẫn chọn phiên bản mới nhất của từng giao dịch trước khi lọc ngày và trạng thái. Sau `ROW_NUMBER() = 1`, mỗi nguồn có tối đa một dòng cho từng mã giao dịch. Bốn phép đếm 30/90 ngày dùng `COUNT(CASE … THEN txn_id END)` để bỏ bước loại trùng dư thừa và vẫn loại mã NULL. Thay đổi SQL này áp dụng cho cả cấu hình mặc định.
+- [Chế độ Gold](../airflow/plugins/spark_resources.py) dùng 64 phân vùng shuffle ban đầu và kích thước đích AQE 16 MiB cho ba task Spark Gold. Chỉ bật khi chọn `BANK_SPARK_GOLD_TUNED=1` cùng cấu hình compact. Cấu hình khác giữ nguyên.
+- [Ghi Iceberg](../code_etl/gold/base_job/gold_job.py) lưu tạm kết quả ba truy vấn nặng trên đĩa trong thời gian kiểm tra, lấy mẫu phân vùng và ghi. Luôn giải phóng sau mỗi bảng. Giữ kiểm tra snapshot nguồn, dữ liệu rỗng và tương thích schema. Chia khoảng rồi sắp xếp theo `(alert_generated, customer_id)` cho AML, `(risk_level, customer_id)` cho Fraud và `(churn_risk, customer_id)` cho Churn. Hai bảng rủi ro dùng hai khoảng mỗi bảng, Churn dùng một. File đích 256 MiB. Số file thực tế phụ thuộc kích thước dữ liệu và độ lệch phân bố.
+- Ba bảng này ghi bằng một lần `overwritePartitions` thay cho ghi rồi chạy `rewrite_data_files` với `rewrite-all`. Thứ tự từ điển theo khoảng khác với Z-order. Hiệu quả bỏ qua file tùy thuộc điều kiện lọc, đặc biệt khi chỉ lọc theo cột thứ hai. Các bảng ngoài danh sách vẫn dùng chính sách cũ.
+
+## Số đo trên Docker
+
+| Chỉ số | Phase 7.4 | Phase 7.5 | Thay đổi |
+|---|---:|---:|---:|
+| churn_prediction (s) | 128.62 | 36.53 | -71.6% |
+| fraud_risk_txn (s) | 195.40 | 147.30 | -24.6% |
+| aml_monitoring (s) | 151.36 | 166.83 | +10.2% |
+| Gold DAG (s) | 474.53 | 411.68 | -13.2% |
+| CPU worker trong Gold (s) | 1654.49 | 1644.36 | -0.6% |
+| Working set đỉnh trong Gold (GiB) | 4.43 | 4.08 | -7.9% |
+| Airflow E2E (s) | 1069.35 | 1050.54 | -1.8% |
+
+Working set lấy từ memory.current trừ inactive_file của Spark worker, lấy mẫu mỗi giây. E2E từ lúc DAG Bronze đầu tiên bắt đầu đến khi kết thúc Serving, gồm thời gian chuyển DAG. Không tính khôi phục, kiểm tra Trino, contract hay đối soát toàn lịch sử chạy độc lập.
+
+Lượt chuẩn mất thêm 64,32 giây để viết lại Fraud, 52,55 giây cho AML và 0,77 giây cho Churn sau khi ghi ban đầu. Mỗi lần thay một file bằng một file khác. Đây là thời gian nằm trong job, các khoảng có thể chồng lấn.
+
+## Kiểm tra đầu ra
+
+| Bảng | Số dòng | Checksum Trino | File trước | File sau |
+|---|---:|---|---:|---:|
+| aml_monitoring | 12084000 | 7BDF44A46243A50F | 1 | 2 |
+| fraud_risk_txn | 12084000 | 4823E262B8531746 | 1 | 2 |
+| churn_prediction | 10000 | B95C323B3582F23C | 1 | 1 |
+
+Trino so sánh schema theo thứ tự cột, số dòng và checksum không phụ thuộc thứ tự dòng trên toàn bộ cột ở ngày chốt. Đếm file dữ liệu bằng số đường dẫn khác nhau. Checksum có xác suất va chạm, nên dùng thêm contract và đối soát theo khóa.
+
+Hai lượt đều hoàn thành 8 DAG và 47 task thành công, không retry, không OOM và không swap. Gold nhanh hơn 62,85 giây nhưng E2E chỉ giảm 18,81 giây. Riêng Bronze tăng từ 148,33 lên 186,52 giây dù cấu hình không đổi. CPU tích lũy ở Gold gần như ngang nhau. Mỗi cấu hình chỉ đo một lượt trên máy dùng chung nên chưa thể kết luận mức cải thiện ổn định.
+
+Giữ cách ghi mới ở chế độ tùy chọn. AML chậm hơn 10,2% dù đã bỏ lượt ghi lại. Cần đo riêng chi phí lưu tạm, chia khoảng và sắp xếp của AML, cùng hiệu năng lọc khi Trino đọc hai file. Không diễn giải việc giảm lượt ghi thành giảm số file.
+
+Kiểm tra 23 bảng JDBC và 37 đích Silver/Gold, đối chiếu số dòng và 435 phân vùng thay đổi ở từng bảng giao dịch bằng snapshot Iceberg. Sau E2E chạy 34 contract gốc với [mốc SLA lịch sử](../scripts/benchmark/replay_contracts.py) lúc 09:00 ICT ngày 19/12/2026, không đổi ngưỡng. Đối soát 36 nhóm toàn lịch sử chạy riêng sau contract.
+
+## Chạy lại
+
+Chuẩn bị image, nguồn dừng `bankstress` và file SFTP như [Airflow I/O](AIRFLOW_IO.md). Dùng project mới cho mỗi lượt. Để tái hiện đúng lượt chuẩn, dùng mã `f4ec739` cho E2E đầu tiên và chạy [bộ kiểm tra Trino](../scripts/benchmark/gold_layout.py) từ phiên bản Phase 7.5 sau đó, trong cùng thư mục có báo cáo lab. Nếu chạy cả hai lượt bằng phiên bản mới thì cả hai đều dùng câu SQL Churn đã đơn giản hóa.
+
+```powershell
+foreach ($profile in @('serving', 'gold')) {
+    $lab = if ($profile -eq 'serving') { 'bankdrair751' } else { 'bankdrair752' }
+    python -m scripts.benchmark.io_performance $lab clone
+    if ($LASTEXITCODE) { throw "Inspect clone $lab" }
+    python -m scripts.benchmark.spark_memory $profile $lab --large
+    if ($LASTEXITCODE) { throw "Inspect E2E $lab" }
+    if ($profile -eq 'serving') {
+        python -m scripts.benchmark.gold_layout $lab
+    } else {
+        python -m scripts.benchmark.gold_layout $lab --compare bankdrair751
+    }
+    if ($LASTEXITCODE) { throw "Inspect Gold $lab" }
+    python -m scripts.airflow_ha $lab stop
+    if ($LASTEXITCODE) { throw "Stop failed $lab" }
+}
+```
+
+Xem `docker/.runtime/dr/<lab>-mem<profile>large.json` và `<lab>-gold-layout.json`. Thời gian bảng lấy từ bản ghi `BATCH_JOB`, đã gồm bước bảo trì trong job. Hai nhóm chạy song song nên không cộng các thời gian bảng để suy ra thời gian DAG. Lệnh stop giữ lại dữ liệu. Sau khi kiểm tra báo cáo, chỉ xóa container, volume và mạng đã xác nhận thuộc hai lab.

@@ -28,7 +28,7 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tuned=False):
+def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tuned=False, gold_tuned=False):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
     if compact:
@@ -64,6 +64,7 @@ def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tu
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_SPARK_GOLD_TUNED"] = "1" if gold_tuned else "0"
         env["BANK_SPARK_SERVING_TUNED"] = "1" if serving_tuned else "0"
         env["BANK_SPARK_COMPACT"] = "1" if compact else "0"
         env["BANK_IO_BATCHED"] = "1" if io_batched else "0"
@@ -121,7 +122,9 @@ def setup(p, *, batched=False, io_batched=False, compact=False):
     services(p, batched=batched, io_batched=io_batched, compact=compact)
 
 
-def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200000, serving_tuned=False):
+def services(
+    p, *, batched=False, io_batched=False, compact=False, accounts=1200000, serving_tuned=False, gold_tuned=False
+):
     project(p)
     require(
         sql(p, "airflow", "select count(*) from dag_run where state in ('queued','running')") == "0", "idle metadata"
@@ -131,6 +134,8 @@ def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200
         "restored account transactions",
     )
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
+    if gold_tuned:
+        require(serving_tuned and compact, "tuned Gold requires the compact Serving profile")
     if serving_tuned:
         require(compact, "tuned Serving requires compact mode")
     if compact:
@@ -148,7 +153,12 @@ def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200
         p,
         APPS,
         configure=lambda cfg: configure(
-            cfg, batched=batched, io_batched=io_batched, compact=compact, serving_tuned=serving_tuned
+            cfg,
+            batched=batched,
+            io_batched=io_batched,
+            compact=compact,
+            serving_tuned=serving_tuned,
+            gold_tuned=gold_tuned,
         ),
     )
     start(p, ["gateway"], configure=configure)

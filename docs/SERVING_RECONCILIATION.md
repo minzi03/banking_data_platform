@@ -74,3 +74,5 @@ foreach ($mode in @('compact', 'serving')) {
 ```
 
 Báo cáo tại `docker/.runtime/dr/<lab>-mem<mode>large.json` gồm thời gian của từng DAG và task, chỉ số cgroup, số bảng, số dòng, contract và đối soát. `stop` chỉ dừng dịch vụ. Sau khi lưu báo cáo, kiểm tra nhãn project, mạng nội bộ và volume trước khi xóa riêng từng lab. Giữ nguyên các volume nguồn `bankstress`.
+
+Xem [Phase 7.5 – tối ưu Gold trên cùng cấu hình Serving](GOLD_PERFORMANCE.md).
