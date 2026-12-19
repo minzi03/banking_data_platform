@@ -28,9 +28,13 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg, *, batched=False, io_batched=False):
+def configure(cfg, *, batched=False, io_batched=False, compact=False):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
+    if compact:
+        worker = services["spark-worker-1"]
+        worker.update(mem_limit=6144 * 1024**2, memswap_limit=6144 * 1024**2)
+        worker["environment"].update(SPARK_WORKER_MEMORY="4g", SPARK_WORKER_CORES="4")
     cfg["volumes"]["dispatch"] = {}
     shared = dict(type="volume", source="dispatch", target="/dispatch")
 
@@ -60,6 +64,7 @@ def configure(cfg, *, batched=False, io_batched=False):
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_SPARK_COMPACT"] = "1" if compact else "0"
         env["BANK_IO_BATCHED"] = "1" if io_batched else "0"
         env["BANK_ETL_BATCHED"] = "1" if batched else "0"
         env.update(
@@ -97,7 +102,7 @@ def configure(cfg, *, batched=False, io_batched=False):
         add(name, s)
 
 
-def setup(p, *, batched=False, io_batched=False):
+def setup(p, *, batched=False, io_batched=False, compact=False):
     project(p)
     require(
         not inventory(p)
@@ -112,10 +117,10 @@ def setup(p, *, batched=False, io_batched=False):
     }
     require(len(restore_ids) == 1 and bool(re.fullmatch("[a-f0-9]{32}", restore_ids.pop())), "matched backup volumes")
     start(p, ["postgres", "minio", "spark-master", "sftp", "iceberg-rest", "trino"])
-    services(p, batched=batched, io_batched=io_batched)
+    services(p, batched=batched, io_batched=io_batched, compact=compact)
 
 
-def services(p, *, batched=False, io_batched=False, accounts=1200000):
+def services(p, *, batched=False, io_batched=False, compact=False, accounts=1200000):
     project(p)
     require(
         sql(p, "airflow", "select count(*) from dag_run where state in ('queued','running')") == "0", "idle metadata"
@@ -125,9 +130,18 @@ def services(p, *, batched=False, io_batched=False, accounts=1200000):
         "restored account transactions",
     )
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
-    start(p, ["spark-worker-1", "dbt", "redis"], configure=configure)
+    if compact:
+        require(batched and io_batched, "compact grouped DAGs")
+        sql(
+            p,
+            "airflow",
+            """insert into slot_pool(pool,slots,description,include_deferred)
+            values ('bank_spark_batch',2,'Shared Spark worker memory budget',false)
+            on conflict (pool) do update set slots=excluded.slots""",
+        )
+    start(p, ["spark-worker-1", "dbt", "redis"], configure=lambda cfg: configure(cfg, compact=compact))
     docker("exec", "-d", p + "-spark-worker-1", "python3", "/adapter.py", "serve", "banking-spark-worker-1")
-    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched, io_batched=io_batched))
+    start(p, APPS, configure=lambda cfg: configure(cfg, batched=batched, io_batched=io_batched, compact=compact))
     start(p, ["gateway"], configure=configure)
     until(lambda: heartbeat(p) and health(p), "HA processes ready")
     until(lambda: metadata(p, "select count(*) from import_error") == "0", "DAG imports")

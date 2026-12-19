@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from cob_dt import COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task
+from spark_resources import spark_task
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -69,13 +70,16 @@ ingest = BashOperator(
         "SFTP_PASSWORD": "{{ conn.sftp_settlement.password }}",
     },
     append_env=True,
-    bash_command=(
-        "/usr/bin/docker exec "
-        "-e SFTP_HOST -e SFTP_PORT -e SFTP_USER -e SFTP_PASSWORD "
-        "banking-spark-worker-1 /opt/spark/bin/spark-submit --master spark://spark-master:7077 "
-        "--deploy-mode client "
-        "--conf spark.driver.memory=512m --conf spark.executor.memory=768m --conf spark.executor.cores=1 "
-        f"{SPARK_APPLICATION} --config {CONFIG} --cob_dt {COB_DT}"
+    **spark_task(
+        "sftp",
+        (
+            "/usr/bin/docker exec "
+            "-e SFTP_HOST -e SFTP_PORT -e SFTP_USER -e SFTP_PASSWORD "
+            "banking-spark-worker-1 /opt/spark/bin/spark-submit --master spark://spark-master:7077 "
+            "--deploy-mode client "
+            "--conf spark.driver.memory=512m --conf spark.executor.memory=768m --conf spark.executor.cores=1 "
+            f"{SPARK_APPLICATION} --config {CONFIG} --cob_dt {COB_DT}"
+        ),
     ),
     dag=dag,
 )

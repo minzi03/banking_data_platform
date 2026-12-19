@@ -51,7 +51,7 @@ def clone(p):
             require(not docker("ps", "-q", "--filter", "volume=" + source), "source remained offline")
 
 
-def setup_stress(p):
+def setup_stress(p, *, compact=False):
     ha.project(p)
     for name in (*DATA, "sftp-upload"):
         require(docker("volume", "inspect", "-f", '{{index .Labels "bank.io72"}}', p + "_" + name) == p, "owned copy")
@@ -68,7 +68,7 @@ def setup_stress(p):
         require(Path(local).stat().st_size > 0, "settlement fixture")
         docker("cp", local, p + "-sftp:" + path)
         docker("exec", p + "-sftp", "chmod", "644", path)
-    ha.services(p, batched=True, io_batched=True, accounts=12084000)
+    ha.services(p, batched=True, io_batched=True, accounts=12084000, compact=compact)
 
 
 def ready(p, tuned):
@@ -99,12 +99,14 @@ for path in glob.glob('/opt/airflow/logs/dag_id=bronze_*/run_id=ha_base/task_id=
     with open(path) as lines:
         for line in lines:
             if 'JDBC_JOB {' in line:
-                jobs.append(json.JSONDecoder().raw_decode(line.split('JDBC_JOB ',1)[1])[0])
+                job = json.JSONDecoder().raw_decode(line.split('JDBC_JOB ',1)[1])[0]
+                job['attempt'] = path.split('/logs/', 1)[1]
+                jobs.append(job)
 print(json.dumps(jobs))
 """
     jobs = json.loads(docker("exec", p + "-worker1", "python", "-c", code))
     require(len(jobs) == len({j["target"] for j in jobs}) == 23, "23 JDBC tables")
-    require(len({j["application"] for j in jobs}) == 3, "three JDBC drivers")
+    require(etl.application_count(jobs) == 3, "three JDBC drivers")
     return jobs
 
 
@@ -217,13 +219,8 @@ def fault(p, resume=False):
     return result
 
 
-def benchmark(p, mode, resume):
+def run_stages(p, mode):
     large = mode == "stress"
-    if not resume:
-        if large:
-            setup_stress(p)
-        else:
-            ha.setup(p, batched=True, io_batched=mode == "tuned")
     ha.target(p, "worker1")
     ha.until(lambda: ready(p, mode != "base"), "serialized IO tasks")
     day = stress.DAY if large else ha.DAY
@@ -243,6 +240,15 @@ def benchmark(p, mode, resume):
         if missing:
             ha.trigger(p, missing, BASE, day=day, backfill=stress.FIRST if large else None)
         ha.stage(p, group, BASE)
+
+
+def benchmark(p, mode, resume):
+    if not resume:
+        if mode == "stress":
+            setup_stress(p)
+        else:
+            ha.setup(p, batched=True, io_batched=mode == "tuned")
+    run_stages(p, mode)
     capture = ha.METRICS / f"{p}-io-usage.json"
     if resume and capture.is_file():
         usage = json.loads(capture.read_text(encoding="utf-8"))

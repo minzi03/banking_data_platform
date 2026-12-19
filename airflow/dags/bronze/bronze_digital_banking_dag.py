@@ -12,6 +12,7 @@ from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task
 from ingestion_batches import IO_BATCHED, ingestion_command
 from jdbc_conn_utils import jdbc_jinja_args
+from spark_resources import spark_task
 
 from airflow import DAG
 from airflow.models import Variable
@@ -57,7 +58,7 @@ with TaskGroup("ingest_all", dag=dag) as ingest_all:
     if IO_BATCHED:
         BashOperator(
             task_id="jdbc_batch",
-            bash_command=ingestion_command(CONFIG_DIR.name, jdbc, COB_DT, BACKFILL_FROM_ARG),
+            **spark_task("jdbc", ingestion_command(CONFIG_DIR.name, jdbc, COB_DT, BACKFILL_FROM_ARG)),
             env={"DB_PASSWORD": jdbc["db_password"]},
             append_env=True,
             dag=dag,

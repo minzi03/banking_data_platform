@@ -927,6 +927,8 @@ consolidation_watermark:
 
 [Airflow ingestion and Serving benchmarks](docs/AIRFLOW_IO.md) cover grouped JDBC reads, PostgreSQL publication, retries after partial writes and a full historical backfill.
 
+[Spark worker memory benchmarks](docs/SPARK_MEMORY.md) compare the default and compact Airflow profiles on a daily replay and a 435-day backfill.
+
 [Docker CDC recovery guide (Vietnamese)](docs/CDC_RUNTIME.md) covers broker volume migration, checkpoint recovery for seven queries and Airflow scheduling.
 
 Processing order:

@@ -22,6 +22,24 @@ def ready(p, tuned):
     return int(count) == (7 if tuned else 37)
 
 
+def application_count(jobs):
+    """Local Spark IDs use millisecond timestamps and can collide across tasks."""
+    attempts = {}
+    identities = set()
+    for job in jobs:
+        app = job["application"]
+        attempt = job.get("attempt")
+        if attempt and attempts.setdefault(attempt, app) != app:
+            raise ValueError("Expected one Spark application per attempt")
+        if app.startswith("local-"):
+            if not attempt:
+                raise ValueError("Missing local Spark task identity")
+            identities.add((app, attempt))
+        else:
+            identities.add((app, None))
+    return len(identities)
+
+
 def members(p):
     code = """
 import glob, json
@@ -30,12 +48,14 @@ for path in glob.glob('/opt/airflow/logs/dag_id=*/run_id=ha_base/task_id=*.batch
     with open(path) as lines:
         for line in lines:
             if 'BATCH_JOB {' in line:
-                jobs.append(json.JSONDecoder().raw_decode(line.split('BATCH_JOB ',1)[1])[0])
+                job = json.JSONDecoder().raw_decode(line.split('BATCH_JOB ',1)[1])[0]
+                job['attempt'] = path.split('/logs/', 1)[1]
+                jobs.append(job)
 print(json.dumps(jobs))
 """
     jobs = json.loads(docker("exec", p + "-worker1", "python", "-c", code))
     require(len(jobs) == len({j["target"] for j in jobs}) == 37, "37 distinct completed jobs")
-    require(len({j["application"] for j in jobs}) == 7, "seven Spark applications")
+    require(application_count(jobs) == 7, "seven Spark applications")
     return jobs
 
 

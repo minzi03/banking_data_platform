@@ -117,6 +117,8 @@ Airflow kiểm kê bốn tầng, gộp file cùng phân vùng và viết lại m
 
 [Benchmark Bronze và Serving trên Airflow](docs/AIRFLOW_IO.md) đo nạp JDBC theo nhóm, đồng bộ PostgreSQL, phục hồi sau khi ghi một phần và nạp lại lịch sử.
 
+[Benchmark RAM của Spark worker](docs/SPARK_MEMORY.md) so sánh cấu hình mặc định và cấu hình tiết kiệm RAM khi chạy lại một ngày và nạp lại 435 ngày.
+
 [Vận hành CDC trên Docker chính](docs/CDC_RUNTIME.md) hướng dẫn chuyển volume, phục hồi bảy luồng từ checkpoint và kiểm tra lịch Airflow.
 
 Sau khi đồng bộ sang PostgreSQL, Airflow kiểm tra cờ CDC và chạy [đối soát xuyên suốt từ nguồn đến Serving](docs/evidence/benchmarks/reconciliation-23m.md). Sai lệch sẽ chặn cờ hoàn thành. Báo cáo mô tả kiểm tra trên 23 triệu giao dịch, các tình huống lỗi và cách chạy lại.

@@ -14,6 +14,7 @@ from datetime import timedelta
 from cob_dt import COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
 from spark_batches import BATCHED, command, groups
+from spark_resources import spark_task
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -110,7 +111,7 @@ with TaskGroup("phase1_independent", dag=dag) as phase1_group:
         for index, batch in enumerate(groups([(table, "gold_job.py", cfg) for table, cfg in PHASE1_JOBS])):
             BashOperator(
                 task_id=f"batch_{index}",
-                bash_command=command("gold", batch, DATA_COB_DT),
+                **spark_task("gold", command("gold", batch, DATA_COB_DT)),
                 dag=dag,
             )
     else:
@@ -137,7 +138,7 @@ with TaskGroup("phase2_dependent", dag=dag) as phase2_group:
         for index, batch in enumerate(groups([(table, "gold_job.py", cfg) for table, cfg in PHASE2_JOBS])):
             BashOperator(
                 task_id=f"batch_{index}",
-                bash_command=command("gold", batch, DATA_COB_DT),
+                **spark_task("gold", command("gold", batch, DATA_COB_DT)),
                 dag=dag,
             )
     else:

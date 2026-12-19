@@ -171,6 +171,47 @@ def slot_metrics(rows, prefix):
     return [*lines, f"cdc_slot_count {count}"]
 
 
+def memory_metrics(directory):
+    """Publish the latest verified measurements for each Spark memory trial."""
+    lines = []
+    for scale in ("daily", "large"):
+        for profile in ("baseline", "compact"):
+            files = directory.glob(f"bankdrair*-mem{profile}{scale}.json")
+            reports = (json.loads(path.read_text(encoding="utf-8")) for path in files)
+            report = max(reports, key=lambda item: item["finished"], default=None)
+            if not report:
+                continue
+            labels = f'scale="{scale}",profile="{profile}"'
+            fields = ["ok", "finished"]
+            if report["ok"]:
+                fields.extend(
+                    [
+                        "seconds",
+                        "limit_bytes",
+                        "peak_bytes",
+                        "working",
+                        "anon",
+                        "swap",
+                        "cpu",
+                        "pressure",
+                        "oom",
+                        "parallel",
+                        "slots",
+                        "contracts",
+                        "reconciled",
+                        "transactions",
+                        "dags",
+                        "samples",
+                    ]
+                )
+                for stage in ("bronze", "silver", "gold", "dbt", "serving"):
+                    data = report["stages"][stage]
+                    for key in ("working", "anon", "cpu"):
+                        lines.append(f'bank_spark_stage_{key}{{{labels},stage="{stage}"}} {float(data[key])}')
+            lines.extend(f"bank_spark_lab_{key}{{{labels}}} {float(report[key])}" for key in fields)
+    return lines
+
+
 def io_metrics(directory):
     """Report only the latest completed trial for each isolated mode."""
     lines = []
@@ -403,6 +444,7 @@ def collect(configs, directory):
             from . import daily_metrics
         else:
             import daily_metrics
+        sources.append(("spark_memory", lambda: memory_metrics(Path("/dr"))))
         sources.append(("io_performance", lambda: io_metrics(Path("/dr"))))
         sources.append(("etl_performance", lambda: etl_metrics(Path("/dr"))))
         sources.append(("airflow_ha", lambda: airflow_ha_metrics(Path("/dr"))))

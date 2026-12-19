@@ -16,6 +16,7 @@ import yaml
 from cob_dt import BACKFILL_FROM_ARG, COB_DT, daily_start_date
 from etl_flag import make_end_flag_task, make_start_flag_task, upstream_success_sql
 from spark_batches import BATCHED, command, groups
+from spark_resources import spark_task
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -116,7 +117,7 @@ with TaskGroup("dims", dag=dag) as dims_group:
         for index, batch in enumerate(groups(DIM_JOBS)):
             BashOperator(
                 task_id=f"batch_{index}",
-                bash_command=command("silver", batch, DATA_COB_DT),
+                **spark_task("silver", command("silver", batch, DATA_COB_DT)),
                 dag=dag,
             )
     else:
@@ -143,7 +144,7 @@ with TaskGroup("facts", dag=dag) as facts_group:
         for index, batch in enumerate(groups(FACT_JOBS)):
             BashOperator(
                 task_id=f"batch_{index}",
-                bash_command=command("silver", batch, DATA_COB_DT, BACKFILL_FROM_ARG),
+                **spark_task("silver", command("silver", batch, DATA_COB_DT, BACKFILL_FROM_ARG)),
                 dag=dag,
             )
     else:
