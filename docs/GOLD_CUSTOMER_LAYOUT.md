@@ -51,3 +51,5 @@ if ($LASTEXITCODE) { throw 'Layout build failed' }
 ```
 
 Đọc hai dòng `PAIR` để lấy tên bảng và ID trước/sau. Chạy [bộ đo Trino](GOLD_TRINO_PRUNING.md) cho từng bảng với đúng ID tương ứng, thêm `--stratified` vào sau `--repeats 6`. Lưu JSON bên ngoài repo. Sau khi xác nhận kết quả, chỉ dọn container, mạng và volume mang nhãn của lab vừa tạo.
+
+Xem [Phase 7.8 – kiểm tra nhóm dòng Parquet](GOLD_PARQUET_GROUPS.md).
