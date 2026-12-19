@@ -16,6 +16,7 @@ PLUGINS = ha.ROOT / "airflow/plugins"
 
 @pytest.fixture
 def profile(monkeypatch):
+    monkeypatch.delenv("BANK_SPARK_GOLD_SUMMARIES", raising=False)
     monkeypatch.delenv("BANK_SPARK_GOLD_TUNED", raising=False)
     monkeypatch.delenv("BANK_SPARK_SERVING_TUNED", raising=False)
     for flag in ("BANK_SPARK_COMPACT", "BANK_ETL_BATCHED", "BANK_IO_BATCHED"):
@@ -148,6 +149,9 @@ def test_gold_tuning_does_not_change_other_layers(profile, monkeypatch):
     args = shlex.split(opts["bash_command"])
     assert opts["pool_slots"] == 1
     assert "spark.banking.goldClusteredWrite=true" in args
+    assert "spark.banking.goldSummaryCache=true" not in args
+    monkeypatch.setenv("BANK_SPARK_GOLD_SUMMARIES", "1")
+    assert "spark.banking.goldSummaryCache=true" in shlex.split(profile("gold", cmd)["bash_command"])
     assert [a for a in args if a.startswith("spark.sql.shuffle.partitions=")] == ["spark.sql.shuffle.partitions=64"]
     assert "1536m" in args and "local[2]" in args
     assert profile("silver", cmd) == silver
@@ -164,3 +168,17 @@ def test_layout_check_allows_file_changes_only():
     for key, value in (("rows", 11), ("schema", []), ("checksum", "CAFF")):
         with pytest.raises(ValueError, match=key):
             compare(before, {**after, TABLES[0]: {**sample, key: value}})
+
+
+def test_summary_layout_compares_both_tables():
+    from scripts.benchmark.gold_layout import SUMMARIES, TABLES, compare
+
+    tables = TABLES + SUMMARIES
+    sample = dict(rows=12, schema=[["id", "bigint"]], checksum="CAFE", files=1)
+    before = dict.fromkeys(tables, sample)
+    before["day"] = "2026-12-18"
+    compare(before, before, tables)
+    for table in SUMMARIES:
+        changed = {**before, table: dict(sample, checksum="BEEF")}
+        with pytest.raises(ValueError, match=table + " checksum"):
+            compare(before, changed, tables)

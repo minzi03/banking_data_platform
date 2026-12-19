@@ -68,3 +68,47 @@ foreach ($profile in @('serving', 'gold')) {
 Xem `docker/.runtime/dr/<lab>-mem<profile>large.json` và `<lab>-gold-layout.json`. Thời gian bảng lấy từ bản ghi `BATCH_JOB`, đã gồm bước bảo trì trong job. Hai nhóm chạy song song nên không cộng các thời gian bảng để suy ra thời gian DAG. Lệnh stop giữ lại dữ liệu. Sau khi kiểm tra báo cáo, chỉ xóa container, volume và mạng đã xác nhận thuộc hai lab.
 
 Xem [Phase 7.6 – ảnh hưởng đến truy vấn Trino](GOLD_TRINO_PRUNING.md) để so sánh lọc theo mức rủi ro và theo khách hàng.
+
+## Phase 7.10 – Thử lưu tạm hai bảng tổng hợp trên đĩa
+
+**Giữ cấu hình hiện tại.** Với hai bảng này, `DISK_ONLY` chưa cho thấy lợi ích. DAG Gold tăng 6,34 giây và cả hai job thử nghiệm đều chậm hơn. E2E giảm 6,73 giây trong một cặp chạy, chưa đủ để kết luận có cải thiện do thời gian các DAG khác cũng dao động.
+
+| Chỉ số | Gold mặc định của lab Phase 7.5 | Thêm DISK_ONLY |
+| --- | ---: | ---: |
+| mart_branch_monthly_summary (giây) | 52,160 | 66,687 |
+| customer_transaction_summary (giây) | 64,148 | 66,033 |
+| DAG Gold (giây) | 393,75 | 400,09 |
+| CPU của Spark worker trong Gold (giây) | 1.557,91 | 1.571,86 |
+| Airflow E2E (giây) | 981,35 | 974,62 |
+
+Hai lượt độc lập ngày 20/12/2026 chạy trên bản sao lạnh 23.161.000 giao dịch, worker Spark 6 GiB, không OOM, không swap. Mỗi lượt hoàn tất 8 DAG, 47 task không retry. Ngày nghiệp vụ 18/12/2026, mốc SLA lịch sử 09:00 ngày 19/12/2026 giờ Việt Nam. Sau mỗi lượt, 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát toàn lịch sử đều đạt.
+
+Trino xác nhận schema, số dòng và checksum toàn cột của năm bảng trùng nhau. Bảng tháng theo chi nhánh có 1.500 dòng (`02734426648A3405`), tổng hợp giao dịch khách hàng có 10.000 dòng (`BB540A306A638ECA`). Ba bảng còn lại là AML, Fraud và Churn.
+
+Chế độ thử nghiệm `summaries` giữ nguyên SQL, ghi Iceberg và các bước kiểm tra. Riêng hai bảng trên dùng `persist(DISK_ONLY)` trước khi kiểm tra rỗng và `unpersist(blocking=True)` trong `finally`. Lệnh `take(1)` có thể chỉ đọc một phần kết quả. Việc bật cache vì thế chưa đảm bảo mọi phân vùng đã lưu trước khi ghi. Cần đo riêng chi phí tính toán và ghi trước khi thay đổi mặc định.
+
+### Chạy lại
+
+Dùng hai lab mới, lần lượt lấy bản sao từ cùng nguồn bankstress đã dừng. Dừng ngay khi lệnh lỗi. Sau mỗi lượt, dừng lab và dọn riêng tài nguyên của lab đó sau khi xác minh chủ sở hữu. Giữ báo cáo JSON cục bộ để so sánh.
+
+```powershell
+$base = 'bankdrair7101'
+python -m scripts.benchmark.io_performance $base clone
+if ($LASTEXITCODE) { throw 'Clone failed' }
+python -m scripts.benchmark.spark_memory gold $base --large
+if ($LASTEXITCODE) { throw 'Baseline failed' }
+python -m scripts.benchmark.gold_layout $base --summaries
+if ($LASTEXITCODE) { throw 'Baseline audit failed' }
+python -m scripts.airflow_ha $base stop
+```
+
+```powershell
+$trial = 'bankdrair7102'
+python -m scripts.benchmark.io_performance $trial clone
+if ($LASTEXITCODE) { throw 'Clone failed' }
+python -m scripts.benchmark.spark_memory summaries $trial --large
+if ($LASTEXITCODE) { throw 'Trial failed' }
+python -m scripts.benchmark.gold_layout $trial --summaries --compare $base
+if ($LASTEXITCODE) { throw 'Gold comparison failed' }
+python -m scripts.airflow_ha $trial stop
+```

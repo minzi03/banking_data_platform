@@ -28,7 +28,9 @@ def bind(source, target):
     return dict(type="bind", source=(ROOT / source).as_posix(), target=target, read_only=True)
 
 
-def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tuned=False, gold_tuned=False):
+def configure(
+    cfg, *, batched=False, io_batched=False, compact=False, serving_tuned=False, gold_tuned=False, summary_cache=False
+):
     services = cfg["services"]
     p = project(services["postgres"]["container_name"].removesuffix("-postgres"))
     if compact:
@@ -64,6 +66,7 @@ def configure(cfg, *, batched=False, io_batched=False, compact=False, serving_tu
     for name in APPS:
         s = copy.deepcopy(services["airflow-webserver" if name.startswith("web") else "airflow-scheduler"])
         env = s["environment"]
+        env["BANK_SPARK_GOLD_SUMMARIES"] = "1" if summary_cache else "0"
         env["BANK_SPARK_GOLD_TUNED"] = "1" if gold_tuned else "0"
         env["BANK_SPARK_SERVING_TUNED"] = "1" if serving_tuned else "0"
         env["BANK_SPARK_COMPACT"] = "1" if compact else "0"
@@ -123,7 +126,15 @@ def setup(p, *, batched=False, io_batched=False, compact=False):
 
 
 def services(
-    p, *, batched=False, io_batched=False, compact=False, accounts=1200000, serving_tuned=False, gold_tuned=False
+    p,
+    *,
+    batched=False,
+    io_batched=False,
+    compact=False,
+    accounts=1200000,
+    serving_tuned=False,
+    gold_tuned=False,
+    summary_cache=False,
 ):
     project(p)
     require(
@@ -134,6 +145,8 @@ def services(
         "restored account transactions",
     )
     sql(p, "airflow", "update dag set is_paused=true; update slot_pool set slots=4 where pool='default_pool';")
+    if summary_cache:
+        require(gold_tuned, "summary cache requires tuned Gold")
     if gold_tuned:
         require(serving_tuned and compact, "tuned Gold requires the compact Serving profile")
     if serving_tuned:
@@ -159,6 +172,7 @@ def services(
             compact=compact,
             serving_tuned=serving_tuned,
             gold_tuned=gold_tuned,
+            summary_cache=summary_cache,
         ),
     )
     start(p, ["gateway"], configure=configure)

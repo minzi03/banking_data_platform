@@ -185,6 +185,7 @@ def validate_config(config: dict):
 
 # Limit the direct layout to large single-day snapshots. The one-file churn
 # partition is much smaller than the two transaction-grain risk partitions.
+SUMMARY_CACHE = {"mart_branch_monthly_summary", "customer_transaction_summary"}
 CLUSTER_PARTS = {"churn_prediction": 1, "aml_monitoring": 2, "fraud_risk_txn": 2}
 
 
@@ -224,12 +225,19 @@ def run_gold_job(spark, config: dict, cob_dt: str, logger):
     assert_source_snapshots(spark, config, cob_dt, logger)
 
     result_df = load_source_df(spark, config, cob_dt)
-    parts = CLUSTER_PARTS.get(target.split(".")[-1])
-    if parts and spark.sparkContext.getConf().get("spark.banking.goldClusteredWrite") == "true":
+    name = target.split(".")[-1]
+    parts = CLUSTER_PARTS.get(name)
+    clustered = parts and spark.sparkContext.getConf().get("spark.banking.goldClusteredWrite") == "true"
+    cache_summary = (
+        name in SUMMARY_CACHE and spark.sparkContext.getConf().get("spark.banking.goldSummaryCache") == "true"
+    )
+    if clustered or cache_summary:
         from pyspark import StorageLevel
 
         # The nonempty check, range sampling and write can otherwise execute
         # the historical joins repeatedly. Do not reserve heap for cached rows.
+        if cache_summary:
+            logger.info(f"GOLD_SUMMARY_CACHE target={target} cob_dt={cob_dt}")
         result_df.persist(StorageLevel.DISK_ONLY)
         try:
             publish(spark, result_df, target, config, cob_dt, job_type, logger, parts)

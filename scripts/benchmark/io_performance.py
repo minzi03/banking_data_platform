@@ -51,7 +51,7 @@ def clone(p):
             require(not docker("ps", "-q", "--filter", "volume=" + source), "source remained offline")
 
 
-def setup_stress(p, *, compact=False, serving_tuned=False, gold_tuned=False):
+def setup_stress(p, *, compact=False, serving_tuned=False, gold_tuned=False, summary_cache=False):
     ha.project(p)
     for name in (*DATA, "sftp-upload"):
         require(docker("volume", "inspect", "-f", '{{index .Labels "bank.io72"}}', p + "_" + name) == p, "owned copy")
@@ -76,6 +76,7 @@ def setup_stress(p, *, compact=False, serving_tuned=False, gold_tuned=False):
         compact=compact,
         serving_tuned=serving_tuned,
         gold_tuned=gold_tuned,
+        summary_cache=summary_cache,
     )
 
 

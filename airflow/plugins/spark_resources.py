@@ -53,6 +53,8 @@ def spark_task(kind, command):
             "spark.sql.adaptive.advisoryPartitionSizeInBytes": "16m",
             "spark.banking.goldClusteredWrite": "true",
         }
+        if os.getenv("BANK_SPARK_GOLD_SUMMARIES") == "1":
+            overrides["spark.banking.goldSummaryCache"] = "true"
     if kind == "serving" and os.getenv("BANK_SPARK_SERVING_TUNED") == "1":
         # Serving has both pool slots to itself. Leave room for Python, the
         # worker daemon, direct buffers and the page cache under the 6 GiB cap.

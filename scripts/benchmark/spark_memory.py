@@ -67,7 +67,7 @@ def windows_for(p):
     return windows
 
 
-def trial(p, large, compact, serving_tuned=False, gold_tuned=False):
+def trial(p, large, compact, serving_tuned=False, gold_tuned=False, summary_cache=False):
     from scripts import airflow_ha as ha
     from scripts.benchmark import io_performance as io
     from scripts.dr_validate import require
@@ -106,15 +106,16 @@ def trial(p, large, compact, serving_tuned=False, gold_tuned=False):
             and t->'__var'->>'bash_command' like '%spark.banking.mirrorPartitions=96%'""",
         )
         require(count == ("2" if serving_tuned else "0"), "Serving profile")
-        count = ha.metadata(
+        clustered, summaries = ha.metadata(
             p,
-            """select count(*) from serialized_dag d,
-            jsonb_array_elements(d.data::jsonb->'dag'->'tasks') t
-            where d.dag_id='gold_all_dag'
-            and t->'__var'->>'pool'='bank_spark_batch'
-            and t->'__var'->>'bash_command' like '%spark.banking.goldClusteredWrite=true%'""",
-        )
-        require(count == ("3" if gold_tuned else "0"), "Gold profile")
+            """select
+                count(*) filter (where t->'__var'->>'bash_command' like '%spark.banking.goldClusteredWrite=true%'),
+                count(*) filter (where t->'__var'->>'bash_command' like '%spark.banking.goldSummaryCache=true%')
+            from serialized_dag d, jsonb_array_elements(d.data::jsonb->'dag'->'tasks') t
+            where d.dag_id='gold_all_dag' and t->'__var'->>'pool'='bank_spark_batch'""",
+        ).split("|")
+        require(clustered == ("3" if gold_tuned else "0"), "Gold profile")
+        require(summaries == ("3" if summary_cache else "0"), "Gold summary profile")
     ha.docker("exec", "-d", worker, "python3", "/opt/project/scripts/benchmark/spark_memory.py", "sample")
     try:
         io.run_stages(p, mode)
@@ -159,7 +160,7 @@ def trial(p, large, compact, serving_tuned=False, gold_tuned=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["sample", "baseline", "compact", "serving", "gold"])
+    parser.add_argument("action", choices=["sample", "baseline", "compact", "serving", "gold", "summaries"])
     parser.add_argument("project", nargs="?")
     parser.add_argument("--large", action="store_true")
     parser.add_argument(
@@ -178,10 +179,11 @@ def main():
     if not args.project:
         parser.error("Specify an isolated restore project")
     p = ha.project(args.project)
-    gold_tuned = args.action == "gold"
-    serving_tuned = args.action in ("serving", "gold")
+    summary_cache = args.action == "summaries"
+    gold_tuned = summary_cache or args.action == "gold"
+    serving_tuned = gold_tuned or args.action == "serving"
     if serving_tuned and not args.large:
-        parser.error("Use serving or gold with --large for the historical backfill")
+        parser.error("Use serving, gold or summaries with --large for the historical backfill")
     compact = serving_tuned or args.action == "compact"
     action = "mem" + args.action + ("large" if args.large else "daily")
     if args.small_risk_groups:
@@ -190,14 +192,16 @@ def main():
     try:
         if not args.prepared:
             if args.large:
-                io.setup_stress(p, compact=compact, serving_tuned=serving_tuned, gold_tuned=gold_tuned)
+                io.setup_stress(
+                    p, compact=compact, serving_tuned=serving_tuned, gold_tuned=gold_tuned, summary_cache=summary_cache
+                )
             else:
                 ha.setup(p, batched=True, io_batched=True, compact=compact)
         if args.small_risk_groups:
             from scripts.benchmark import risk_backfill
 
             risk_backfill.run(p, "prepare")
-        result = trial(p, args.large, compact, serving_tuned, gold_tuned)
+        result = trial(p, args.large, compact, serving_tuned, gold_tuned, summary_cache)
         if args.small_risk_groups:
             risk_backfill.run(p, "small")
     except Exception:

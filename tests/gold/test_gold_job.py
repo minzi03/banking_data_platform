@@ -551,3 +551,36 @@ def test_clustered_guard_and_cleanup(logger, fail):
             write.assert_called_once_with(frame, "lakehouse.gold.aml_monitoring", 2)
         frame.unpersist.assert_called_once_with(blocking=True)
         rewrite.assert_not_called()
+
+
+@pytest.mark.parametrize("table", ["mart_branch_monthly_summary", "customer_transaction_summary"])
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("fail", [True, False])
+def test_summary_cache_preserves_publish_and_cleanup(logger, table, enabled, fail):
+    spark = MagicMock()
+    spark.sparkContext.getConf.return_value.get.side_effect = {
+        "spark.banking.goldSummaryCache": "true" if enabled else "false"
+    }.get
+    frame, pyspark = MagicMock(), MagicMock()
+    config = _config(validation={"require_non_empty": True})
+    config["target"]["table"] = table
+    target = "lakehouse.gold." + table
+    with (
+        patch.dict(sys.modules, {"pyspark": pyspark}),
+        patch.object(gold_job, "get_target_table", return_value=target),
+        patch.object(gold_job, "load_source_df", return_value=frame),
+        patch.object(gold_job, "publish") as publish,
+    ):
+        if fail:
+            publish.side_effect = RuntimeError("write failed")
+            with pytest.raises(RuntimeError, match="write failed"):
+                run_gold_job(spark, config, "2026-12-18", logger)
+        else:
+            run_gold_job(spark, config, "2026-12-18", logger)
+        publish.assert_called_once_with(spark, frame, target, config, "2026-12-18", config["job"]["type"], logger, None)
+        if enabled:
+            frame.persist.assert_called_once_with(pyspark.StorageLevel.DISK_ONLY)
+            frame.unpersist.assert_called_once_with(blocking=True)
+        else:
+            frame.persist.assert_not_called()
+            frame.unpersist.assert_not_called()
