@@ -162,8 +162,13 @@ def main():
     parser.add_argument("action", choices=["sample", "baseline", "compact", "serving", "gold"])
     parser.add_argument("project", nargs="?")
     parser.add_argument("--large", action="store_true")
+    parser.add_argument(
+        "--small-risk-groups", action="store_true", help="Test 16 MiB Parquet groups on a fresh Gold stress clone"
+    )
     parser.add_argument("--prepared", action="store_true", help="Use a freshly prepared, idle HA lab")
     args = parser.parse_args()
+    if args.small_risk_groups and (args.action != "gold" or not args.large or args.prepared):
+        parser.error("--small-risk-groups requires gold --large on a fresh clone")
     if args.action == "sample":
         collect()
         return
@@ -179,6 +184,8 @@ def main():
         parser.error("Use serving or gold with --large for the historical backfill")
     compact = serving_tuned or args.action == "compact"
     action = "mem" + args.action + ("large" if args.large else "daily")
+    if args.small_risk_groups:
+        action += "16m"
     start = time.time()
     try:
         if not args.prepared:
@@ -186,7 +193,13 @@ def main():
                 io.setup_stress(p, compact=compact, serving_tuned=serving_tuned, gold_tuned=gold_tuned)
             else:
                 ha.setup(p, batched=True, io_batched=True, compact=compact)
+        if args.small_risk_groups:
+            from scripts.benchmark import risk_backfill
+
+            risk_backfill.run(p, "prepare")
         result = trial(p, args.large, compact, serving_tuned, gold_tuned)
+        if args.small_risk_groups:
+            risk_backfill.run(p, "small")
     except Exception:
         ha.record(action, p, start, False)
         raise
