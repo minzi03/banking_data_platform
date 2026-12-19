@@ -66,3 +66,5 @@ foreach ($profile in @('serving', 'gold')) {
 ```
 
 Xem `docker/.runtime/dr/<lab>-mem<profile>large.json` và `<lab>-gold-layout.json`. Thời gian bảng lấy từ bản ghi `BATCH_JOB`, đã gồm bước bảo trì trong job. Hai nhóm chạy song song nên không cộng các thời gian bảng để suy ra thời gian DAG. Lệnh stop giữ lại dữ liệu. Sau khi kiểm tra báo cáo, chỉ xóa container, volume và mạng đã xác nhận thuộc hai lab.
+
+Xem [Phase 7.6 – ảnh hưởng đến truy vấn Trino](GOLD_TRINO_PRUNING.md) để so sánh lọc theo mức rủi ro và theo khách hàng.
