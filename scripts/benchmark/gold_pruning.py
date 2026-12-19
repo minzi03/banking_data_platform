@@ -91,7 +91,19 @@ def workload(table, customer, flag):
     }
 
 
-def run(table, before, after, day, repeats):
+def add_probes(cases, candidates, layouts, customers, flag):
+    """Probe both ends and the row-weighted median without exporting customer IDs."""
+    if len(customers) != 3 or not customers[0] < customers[1] < customers[2]:
+        raise ValueError("Expected three distinct ordered customer probes")
+    for index, label in enumerate(("low", "median", "high")):
+        customer = customers[index]
+        name = "customer_" + label
+        cases[name] = f"customer_id = {int(customer)}"
+        for side, layout in enumerate(layouts):
+            candidates[side][name] = candidate_files(layout, customer, flag)["customer"]
+
+
+def run(table, before, after, day, repeats, stratified=False):
     if before == after or repeats < 2 or repeats % 2:
         raise ValueError("Use different snapshots and a positive even number of measured pairs")
     refs = [source(table, s) for s in (before, after)]
@@ -107,6 +119,10 @@ def run(table, before, after, day, repeats):
     candidates = [candidate_files(layout, customer, flag) for layout in layouts]
     cases = workload(table, customer, flag)
     print("candidate files", candidates, flush=True)
+    if stratified:
+        probes, _ = execute(f"""SELECT min(customer_id), approx_percentile(customer_id, 0.5), max(customer_id)
+            FROM {refs[0]} WHERE cob_dt=DATE '{day}'""")
+        add_probes(cases, candidates, layouts, probes[0], flag)
     records = []
     answers = {}
     for i in range(repeats + 1):
@@ -146,6 +162,7 @@ if __name__ == "__main__":
     parser.add_argument("before", type=int)
     parser.add_argument("after", type=int)
     parser.add_argument("--day", type=date.fromisoformat, required=True)
+    parser.add_argument("--stratified", action="store_true", help="Also probe low, median and high customer IDs")
     parser.add_argument("--repeats", type=int, default=6)
     args = parser.parse_args()
     output = Path("/tmp") / (args.table + "-pruning.json")

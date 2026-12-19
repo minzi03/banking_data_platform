@@ -42,3 +42,5 @@ docker cp "${trino}:/tmp/$table-pruning.json" "../_bench/$table-pruning.json"
 ```
 
 Bộ đo dùng TLS qua localhost trong container, kiểm tra chứng chỉ và đọc thông tin đăng nhập từ môi trường Trino. JSON lưu chỉ số từng lần đo, số dòng khớp và số file có thể khớp. Giữ báo cáo ngoài Git và chỉ dọn tài nguyên thuộc lab sau khi kiểm tra.
+
+Xem [Phase 7.7 – tra cứu theo khách hàng](GOLD_CUSTOMER_LAYOUT.md) để so sánh hai cách chia khoảng trên cùng dữ liệu.
