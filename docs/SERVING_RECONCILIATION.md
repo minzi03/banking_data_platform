@@ -146,3 +146,34 @@ So với lượt `bankdrair7122` của Phase 7.12, dùng cùng nguồn, `spark_m
 | Toàn bộ đối soát lịch sử sau E2E | 356,35 | 365,55 |
 
 Sáu kiểm tra mục tiêu trong DAG giảm 24,47%. Tổng E2E tăng 32,90 giây trong cặp chạy khác thời điểm. Cả hai lượt hoàn tất 8 DAG, 47 task không retry, 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát ở cả hai phạm vi.
+
+## Phase 7.14 – Chi phí duy trì ba index thời gian
+
+**Giữ nguyên DDL của stack chính.** Ba B-tree giúp PostgreSQL chạy riêng các truy vấn theo ngày nhanh hơn trong Phase 7.13. Tuy nhiên sáu phép kiểm tra tương ứng trong DAG chưa nhanh hơn khi tính cả JDBC và Spark. Index còn làm tăng chi phí INSERT và lượng WAL.
+
+### Đo ghi trên bảng riêng
+
+Chạy `python -m scripts.benchmark.event_indexes bankdrair7142` trên bản sao stress mới, sau khi khởi động lab và trước khi thêm index. [Script](../scripts/benchmark/event_indexes.py) tạo hai bộ bảng có ghi WAL bằng `LIKE INCLUDING ALL`, thêm index thời gian cho một bộ, kiểm tra số dòng và so sánh bằng `EXCEPT ALL`, rồi rollback. Không ghi vào bảng nguồn. Đã xác minh schema thử nghiệm không còn sau khi chạy.
+
+Mỗi lượt sinh 12.000 giao dịch tài khoản, 6.000 thẻ và 5.000 online. Hai bộ nhận cùng dữ liệu, đảo thứ tự ghi từng cặp. Sau hai cặp làm nóng, lấy trung vị tổng ba lệnh INSERT của tám cặp đo bằng `EXPLAIN (ANALYZE, WAL, TIMING OFF, FORMAT JSON)`.
+
+| Mỗi 23.000 dòng | Index sẵn có | Thêm ba B-tree | Tăng |
+| --- | ---: | ---: | ---: |
+| Thực thi INSERT (ms) | 155,28 | 174,16 | 12,15% |
+| WAL (byte) | 11.441.424 | 13.148.152 | 14,92% |
+
+Các bảng thử bắt đầu rỗng, mỗi bộ kết thúc với 230.000 dòng. Phép đo không bao gồm COMMIT, trigger hay khóa ngoại từ bảng nguồn. Đây là chi phí tương đối của index với dữ liệu mô phỏng. Trên bản sao đủ 23.161.000 giao dịch, ba index cho `txn_account.txn_date`, `card_txn.txn_date` và `online_transaction.transaction_date` chiếm tổng cộng 208,39 MiB, tạo trong 10,20 giây.
+
+### Đo trên Airflow
+
+So sánh `bankdrair7132` trước khi tạo index và `bankdrair7142` với index tạo trước DAG, cùng cấu hình Gold và Serving, Spark worker 6 GiB không swap. Ngày nghiệp vụ 18/12/2026, SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam.
+
+| Thời gian (giây) | Index sẵn có | Thêm ba B-tree |
+| --- | ---: | ---: |
+| Sáu kiểm tra giao dịch và tiền trong DAG | 20,65 | 24,66 |
+| Toàn task đối soát trong DAG | 122,92 | 121,53 |
+| Airflow E2E | 1.024,39 | 972,71 |
+| Sáu kiểm tra giao dịch và tiền toàn lịch sử | 207,81 | 188,66 |
+| Toàn bộ đối soát lịch sử sau E2E | 365,55 | 317,77 |
+
+Mỗi cấu hình chạy một lần, ở các thời điểm khác nhau. Chưa thể quy chênh lệch E2E cho index. Hai lượt cùng hoàn tất 8 DAG, 47 task không retry, không OOM, đạt 34/34 contract gốc (173 phép kiểm tra), 36/36 đối soát trong DAG và 36/36 đối soát toàn lịch sử.
