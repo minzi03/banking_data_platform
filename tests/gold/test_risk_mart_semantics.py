@@ -225,3 +225,55 @@ def test_aml_runs_and_keeps_one_row_per_transaction(spark):
     assert sorted(r.txn_id for r in rows) == [1, 2, 3]
     assert all(r.structuring_flag == 1 for r in rows), "2 giao dịch 50–99,99tr trong ngày → structuring"
     assert "total_credit" not in rows[0].asDict()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("name", ["aml_monitoring.yml", "fraud_risk_txn.yml"])
+def test_fraud_labels_match_unfiltered_customer_days(spark, name):
+    """Compare every output column across the ICT midnight boundary (17:00 UTC)."""
+    spark.sql("""
+        CREATE OR REPLACE TEMP VIEW fact_txn_account AS
+        SELECT txn_id, 100 AS account_id, 7 AS customer_id, txn_date, 1000.00 AS txn_amount,
+               'DEPOSIT' AS txn_type, 'C' AS debit_credit, 2000.00 AS balance_after, 'ATM' AS channel,
+               '' AS description, '' AS counter_account, DATE '2025-12-31' AS cob_dt
+        FROM VALUES
+          (1, TIMESTAMP '2025-12-27 16:59:59'),
+          (2, TIMESTAMP '2025-12-27 17:00:00'),
+          (3, TIMESTAMP '2025-12-28 03:00:00'),
+          (4, TIMESTAMP '2025-12-29 03:00:00'),
+          (5, TIMESTAMP '2025-12-30 03:00:00'),
+          (6, TIMESTAMP '2025-12-31 03:00:00') AS t(txn_id,txn_date)
+    """)
+    for table, fields in (
+        ("dim_account", "100 AS account_id, 'B1' AS branch_code"),
+        ("dim_customer", "7 AS customer_id, 'RETAIL' AS customer_segment"),
+    ):
+        spark.sql(f"""CREATE OR REPLACE TEMP VIEW {table} AS
+            SELECT {fields}, 1 AS is_current, DATE '2025-01-01' AS effective_from, DATE '9999-12-31' AS effective_to""")
+    spark.sql("""CREATE OR REPLACE TEMP VIEW dim_location AS
+        SELECT 1 AS location_id, 'HCM' AS state, 0 AS is_high_risk_area""")
+    spark.sql("""CREATE OR REPLACE TEMP VIEW fact_online_transaction AS
+        SELECT customer_id, transaction_date, 1 AS location_id, status, is_fraud, fraud_reason, cob_dt
+        FROM VALUES
+          (7, TIMESTAMP '2025-12-27 16:59:59', 'SUCCESS', 0, 'ignored', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-27 17:00:00', 'SUCCESS', 1, 'A', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-28 02:00:00', 'SUCCESS', 1, 'B', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-28 03:00:00', 'SUCCESS', 0, 'Z', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-29 03:00:00', 'SUCCESS', NULL, 'ignored', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-29 03:00:00', 'FAILED', 1, 'failed', DATE '2025-12-31'),
+          (8, TIMESTAMP '2025-12-29 03:00:00', 'SUCCESS', 1, 'other', DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-30 03:00:00', 'SUCCESS', 1, NULL, DATE '2025-12-31'),
+          (7, TIMESTAMP '2025-12-31 03:00:00', 'SUCCESS', 1, 'late', DATE '2026-01-01')
+          AS t(customer_id,transaction_date,status,is_fraud,fraud_reason,cob_dt)
+    """)
+    sql = _gold_sql(name)
+    predicate = "AND is_fraud = 1"
+    assert sql.count(predicate) == 1
+    previous = spark.sql(sql.replace(predicate, "")).orderBy("txn_id")
+    current = spark.sql(sql).orderBy("txn_id")
+    assert current.schema == previous.schema
+    rows = current.collect()
+    assert rows == previous.collect()
+    assert [row.is_fraud for row in rows] == [0, 1, 1, 0, 1, 0]
+    if name == "aml_monitoring.yml":
+        assert [row.fraud_reason for row in rows] == [None, "B", "B", None, None, None]

@@ -112,3 +112,24 @@ python -m scripts.benchmark.gold_layout $trial --summaries --compare $base
 if ($LASTEXITCODE) { throw 'Gold comparison failed' }
 python -m scripts.airflow_ha $trial stop
 ```
+
+## Phase 7.11 – Lọc sớm giao dịch gian lận
+
+Hai mart `aml_monitoring` và `fraud_risk_txn` chỉ tổng hợp giao dịch online thành công có `is_fraud = 1` trong `fraud_agg`. Trên bản sao 23.161.000 giao dịch đến 18/12/2026, số dòng đầu vào của phép nhóm giảm từ 4.635.402 xuống 37.540 (−99,19%). Đây là số dòng sau lọc, chưa phản ánh số byte Spark đọc. Phần tổng hợp địa lý AML vẫn dùng mọi giao dịch thành công.
+
+Ràng buộc `chk_otxn_fraud` của PostgreSQL giới hạn cờ trong 0 và 1. Với mỗi khách hàng và ngày Việt Nam, nhóm có cờ 1 vẫn có cùng giá trị lớn nhất và cùng lý do gian lận. Nhóm chỉ có cờ 0 không còn dòng bên phải, nên `LEFT JOIN` và `COALESCE` trả về 0, lý do vẫn là NULL. [Kiểm thử Spark](../tests/gold/test_risk_mart_semantics.py) so sánh toàn bộ cột với SQL cũ, gồm cờ NULL, nhóm trộn, giao dịch thất bại, dữ liệu đến sau ngày chốt và mốc 17:00 UTC.
+
+### Đo riêng SQL
+
+Dùng cùng Spark worker 6 GiB không swap, `local[2]`, driver 1536 MiB và 64 phân vùng shuffle. Với mỗi YAML, dựng SQL cho ngày 18/12/2026 rồi bỏ riêng điều kiện `AND is_fraud = 1` để có đối chứng. Chạy nóng một lần mỗi phiên bản rồi chạy bốn cặp đảo thứ tự luân phiên. Đo từ khi gọi `spark.sql` đến khi thu xong số dòng và tổng `CAST(xxhash64(*) AS DECIMAL(38,0))` trên toàn bộ cột, không ghi Iceberg. Mỗi lần trả về 12.084.000 dòng với cùng tổng kiểm tra cho từng mart.
+
+| Trung vị (giây) | Trước | Sau | Giảm |
+| --- | ---: | ---: | ---: |
+| AML | 47,851 | 39,479 | 17,5% |
+| Fraud | 34,534 | 23,768 | 31,2% |
+
+### Đo toàn luồng
+
+So sánh lượt đối chứng Phase 7.10 (`bankdrair7101`) và bản sao mới (`bankdrair7112`) cùng cấu hình `spark_memory gold --large`, cache hai bảng tổng hợp tắt. Gold giảm từ 393,75 xuống 384,05 giây, nhưng **E2E tăng từ 981,35 lên 1.025,64 giây** (+4,51%). Đây là một cặp chạy khác thời điểm. Kết luận tăng tốc giới hạn ở hai truy vấn đã đo luân phiên.
+
+Hai lượt đều hoàn tất 8 DAG, 47 task không retry, không OOM hay swap. Đạt 34/34 contract gốc với 173 phép kiểm tra và 36/36 đối soát toàn lịch sử, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam. Trino `gold_layout --summaries` xác nhận schema, số dòng và checksum toàn cột trùng khớp cho AML, Fraud, Churn và hai bảng tổng hợp của Phase 7.10.

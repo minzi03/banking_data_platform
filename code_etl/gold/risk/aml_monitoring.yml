@@ -131,6 +131,8 @@ sql: |
     FROM lakehouse.silver.fact_online_transaction
     WHERE cob_dt <= DATE '{{ cob_dt }}'
       AND status = 'SUCCESS'
+      -- chk_otxn_fraud giới hạn cờ 0/1. LEFT JOIN và COALESCE giữ 0 cho ngày không fraud.
+      AND is_fraud = 1
     GROUP BY customer_id,
       CAST(from_utc_timestamp(transaction_date, 'Asia/Ho_Chi_Minh') AS DATE)
   )
