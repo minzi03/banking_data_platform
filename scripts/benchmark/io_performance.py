@@ -119,6 +119,27 @@ print(json.dumps(jobs))
     return jobs
 
 
+def reconciliation_times(p, day):
+    """Keep the Airflow business-day run separate from the post-run history audit."""
+    timings = {}
+    for label, path in (
+        ("dag", "/var/run/iceberg/reconciliation.json"),
+        ("history", "/tmp/dr-reconciliation.json"),
+    ):
+        report = json.loads(docker("exec", p + "-spark-worker-1", "cat", path))
+        rows = report["checks"]
+        seconds = {f"{r['stage']}.{r['name']}": r["seconds"] for r in rows}
+        require(
+            report["day"] == day
+            and report["failed"] == 0
+            and len(rows) == len(seconds) == 36
+            and all(r["scope"] == day and not r["errors"] for r in rows),
+            f"{label} reconciliation timing scope",
+        )
+        timings[label] = {"seconds": report["seconds"], "controls": seconds}
+    return timings
+
+
 def measure(p, mode):
     large = mode == "stress"
     day = stress.DAY if large else ha.DAY
@@ -156,6 +177,8 @@ def measure(p, mode):
         result["ingested"] = bronze_proof(p, result["jdbc"])
     print("Measured", {k: v for k, v in result.items() if k not in ("jdbc", "members")}, flush=True)
     result.update(historical(p, day, stress.EXPECTED if large else 2300000))
+    if large:
+        result["reconciliation_times"] = reconciliation_times(p, day)
     return result
 
 

@@ -55,7 +55,16 @@ def compare(frames, keys, columns, amount=None, *, expected_day=None, partitions
     # for recomputed Gold counts). Use the original canonical representation then.
     typed = len({tuple(df.schema[c].dataType for c in columns) for df in frames.values()}) == 1
 
-    def project(name, df):
+    # The large mirrors carry no separate money or FK diagnostics. Their
+    # amount fields are still compared as part of the full payload. When
+    # there is no amount argument and no _orphan field on any side, the
+    # corresponding inputs are constants 0 and False for every row. Compute
+    # their zero error counts once instead of shuffling both constants.
+    narrow_mirror = (
+        partitions is not None and amount is None and all("_orphan" not in f.columns for f in frames.values())
+    )
+
+    def project(side, df):
         money = F.col(amount).cast("decimal(38,2)") if amount else F.lit(0)
         invalid = reduce(lambda a, b: a | b, [F.col(k).isNull() for k in keys] + [money.isNull()])
         # Spark skips nulls when hashing. Include their positions as part of the signature.
@@ -69,17 +78,14 @@ def compare(frames, keys, columns, amount=None, *, expected_day=None, partitions
         wrong_day = (
             F.lit(False) if expected_day is None else ~F.col("cob_dt").eqNullSafe(F.lit(expected_day).cast("date"))
         )
-        return df.select(
-            *keys,
-            F.lit(name).alias("_side"),
-            signature.alias("_sig"),
-            money.alias("_money"),
-            invalid.cast("int").alias("_invalid"),
-            orphan.cast("int").alias("_bad_fk"),
-            wrong_day.cast("int").alias("_wrong_day"),
-        )
+        fields = [*keys, F.lit(side).alias("_side"), signature.alias("_sig"), wrong_day.cast("int").alias("_wrong_day")]
+        if not narrow_mirror:
+            fields.extend(
+                [money.alias("_money"), invalid.cast("int").alias("_invalid"), orphan.cast("int").alias("_bad_fk")]
+            )
+        return df.select(*fields)
 
-    union = reduce(lambda a, b: a.unionByName(b), [project(n, df) for n, df in frames.items()])
+    union = reduce(lambda a, b: a.unionByName(b), [project(i, df) for i, df in enumerate(frames.values())])
     # Almost every input key is unique per mirror. Partition the narrow
     # projections together before aggregation to avoid building large partial
     # hash maps in each input partition. Keep the same per-key checks below.
@@ -87,22 +93,30 @@ def compare(frames, keys, columns, amount=None, *, expected_day=None, partitions
         if partitions < 1:
             raise ValueError("Expected positive mirror partition count")
         union = union.repartition(partitions, *keys)
-    grouped = union.groupBy(*keys).agg(
-        *[F.count(F.when(F.col("_side") == n, 1)).alias(n) for n in frames],
+    metrics = [
+        *[F.count(F.when(F.col("_side") == i, 1)).alias(n) for i, n in enumerate(frames)],
         F.min("_sig").alias("lo"),
         F.max("_sig").alias("hi"),
-        F.min("_money").alias("low"),
-        F.max("_money").alias("high"),
-        F.max("_invalid").alias("invalid"),
-        F.max("_bad_fk").alias("bad_fk"),
         F.max("_wrong_day").alias("bad_day"),
-    )
+    ]
+    if not narrow_mirror:
+        metrics.extend(
+            [
+                F.min("_money").alias("low"),
+                F.max("_money").alias("high"),
+                F.max("_invalid").alias("invalid"),
+                F.max("_bad_fk").alias("bad_fk"),
+            ]
+        )
+    grouped = union.groupBy(*keys).agg(*metrics)
+    # A grouped key is null exactly when the corresponding input key is null.
+    invalid_key = reduce(lambda a, b: a | b, [F.col(k).isNull() for k in keys])
     measures = [
         F.count("*").alias("keys"),
-        F.sum("invalid").alias("nulls"),
-        F.sum("bad_fk").alias("orphans"),
+        (F.count_if(invalid_key) if narrow_mirror else F.sum("invalid")).alias("nulls"),
+        (F.lit(0) if narrow_mirror else F.sum("bad_fk")).alias("orphans"),
         F.count_if(F.col("lo") != F.col("hi")).alias("payload"),
-        F.count_if(F.col("low") != F.col("high")).alias("amount_errors"),
+        (F.lit(0) if narrow_mirror else F.count_if(F.col("low") != F.col("high"))).alias("amount_errors"),
     ]
     if expected_day is not None:
         measures.append(F.max("bad_day").alias("wrong_day"))

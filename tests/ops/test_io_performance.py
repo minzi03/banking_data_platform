@@ -108,3 +108,25 @@ def test_recovery_uses_fault_timestamp_even_without_task_fail_row():
         io.recovery_seconds(line, "1|1797674593")
     with pytest.raises(ValueError, match="before injection"):
         io.recovery_seconds(line, "2|0")
+
+
+def test_reconciliation_timings_are_separate_and_complete(monkeypatch):
+    day = "2026-12-18"
+    rows = [
+        dict(stage="serving", name=str(i), scope=day, errors=[], seconds=i, counts={"private": 1}) for i in range(36)
+    ]
+
+    def read(*args):
+        return json.dumps(dict(day=day, failed=0, checks=rows, seconds=120 if args[-1].startswith("/var/run") else 330))
+
+    monkeypatch.setattr(io, "docker", read)
+    reports = io.reconciliation_times("bankdrair7122", day)
+    assert reports["dag"]["seconds"] == 120
+    assert reports["history"]["seconds"] == 330
+    assert reports["dag"]["controls"]["serving.3"] == 3
+    assert "private" not in json.dumps(reports)
+    for bad in ({"scope": "2026-12-17"}, {"errors": ["fault"]}, {"name": "1"}):
+        rows[0] = dict(rows[0], scope=day, errors=[], name="0")
+        rows[0].update(bad)
+        with pytest.raises(ValueError, match="timing scope"):
+            io.reconciliation_times("bankdrair7122", day)

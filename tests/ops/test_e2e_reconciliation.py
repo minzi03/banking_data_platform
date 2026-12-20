@@ -166,6 +166,28 @@ def test_spark_detects_compensating_amounts_missing_keys_and_overlap():
         expected = compare(sides, ["id"], ["cob_dt"], expected_day="2026-12-18")
         assert set(failures(expected)) == {"missing_postgres", "duplicate_postgres", "payload", "wrong_day"}
         assert compare(sides, ["id"], ["cob_dt"], expected_day="2026-12-18", partitions=3) == expected
+        # Compare the optimized mirror to the unpartitioned reference, including
+        # a null composite key, payload null positions and uneven duplicate counts.
+        sample = spark.sql("""SELECT * FROM VALUES (1,1,8,NULL),(2,NULL,NULL,8),(3,2,4,2)
+                              t(id,part,x,y)""")
+        changed = spark.sql("""SELECT * FROM VALUES (1,1,NULL,8),(2,NULL,NULL,8),(2,NULL,NULL,8)
+                               t(id,part,x,y)""")
+        mirrors = {"postgres": changed, "gold": sample, "iceberg": sample}
+        baseline = compare(mirrors, ["id", "part"], ["x", "y"])
+        assert set(failures(baseline)) == {"nulls", "missing_postgres", "duplicate_postgres", "payload"}
+        assert compare(mirrors, ["id", "part"], ["x", "y"], partitions=3) == baseline
+        # A real amount or FK diagnostic must retain the full path.
+        for extra, field, error in (
+            ("NULL AS _value", "_value", "nulls"),
+            ("11 AS _value", "_value", "amount_errors"),
+            ("true AS _orphan", None, "orphans"),
+        ):
+            a = spark.sql("SELECT 1 AS id, 'A' AS kind, 10 AS _value")
+            b = spark.sql("SELECT 1 AS id, 'A' AS kind, " + extra)
+            pair = {"a": a, "b": b}
+            expected_result = compare(pair, ["id"], ["kind"], field)
+            assert failures(expected_result) == [error]
+            assert compare(pair, ["id"], ["kind"], field, partitions=3) == expected_result
         with pytest.raises(ValueError, match="positive"):
             compare(sides, ["id"], ["cob_dt"], partitions=0)
         hist = spark.sql("""SELECT * FROM VALUES

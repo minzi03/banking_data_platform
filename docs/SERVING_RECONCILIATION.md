@@ -76,3 +76,35 @@ foreach ($mode in @('compact', 'serving')) {
 Báo cáo tại `docker/.runtime/dr/<lab>-mem<mode>large.json` gồm thời gian của từng DAG và task, chỉ số cgroup, số bảng, số dòng, contract và đối soát. `stop` chỉ dừng dịch vụ. Sau khi lưu báo cáo, kiểm tra nhãn project, mạng nội bộ và volume trước khi xóa riêng từng lab. Giữ nguyên các volume nguồn `bankstress`.
 
 Xem [Phase 7.5 – tối ưu Gold trên cùng cấu hình Serving](GOLD_PERFORMANCE.md).
+
+## Phase 7.12 – Giảm lượng dữ liệu Spark trao đổi khi đối soát
+
+Hai lượt trước ghi nhận task `reconcile_published_data` tăng từ 120,38 lên 156,02 giây. Chỉ có số đo tổng của hai task đó nên chưa xác định được nguyên nhân của lần tăng cụ thể này. Từ Phase 7.12, [benchmark stress](../scripts/benchmark/io_performance.py) lưu riêng thời gian từng phép kiểm tra trong `reconciliation_times.dag` và `reconciliation_times.history`. Phần đầu đối soát ngày nghiệp vụ trong Airflow. Phần sau kiểm tra toàn lịch sử sau khi kết thúc đo E2E.
+
+Trong lượt đối chứng mới, hai bảng AML và Fraud chiếm 71,36 trong 124,31 giây chạy 36 phép kiểm tra của DAG. Mỗi bảng có 12.084.000 khóa từ ba phía PostgreSQL, Iceberg Serving và Gold. [Hàm compare](../code_etl/shared/ops/e2e_reconciliation.py) dùng mã số nguyên cho từng phía. Khi chia phân vùng theo khóa và đầu vào không có cột số tiền riêng hay cờ khóa ngoại, Spark kiểm tra khóa NULL sau khi nhóm và bỏ các cột hằng khỏi shuffle. Các trường tiền trong nội dung vẫn tham gia so sánh. Những phép đối soát có cột số tiền riêng hoặc cờ khóa ngoại vẫn tổng hợp các chỉ số này.
+
+### Đo ghép cặp trên cùng bản sao
+
+Dùng lab `bankdrair7121`, Spark local 4 luồng, heap 3.328 MiB và 96 phân vùng. Với từng bảng, chạy `mirror` toàn phần qua cùng phiên Spark, chỉ đổi phiên bản hàm `compare`. Chạy nóng mỗi phiên bản một lần, sau đó đo bốn cặp đảo thứ tự. So sánh tất cả bộ đếm với lượt đầu và yêu cầu không có lỗi. Đo số byte shuffle ghi từ sự kiện Spark TaskEnd theo nhóm job.
+
+| Bảng | Trung vị trước (s) | Trung vị sau (s) | Shuffle trước (MiB) | Shuffle sau (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Fraud | 60,58 | 39,04 | 748,74 | 668,99 |
+| AML | 38,02 | 36,40 | 748,71 | 668,98 |
+
+Mỗi lượt vẫn ghi 36.252.096 bản ghi shuffle, dung lượng giảm 10,65%. Thời gian dao động lớn, đặc biệt Fraud trước tối ưu từ 33,31 đến 97,48 giây. Phiên bản mới nhanh hơn ở 3/4 cặp Fraud và 2/4 cặp AML. Lợi ích ổn định nhất là dung lượng shuffle.
+
+### Kiểm thử toàn luồng
+
+Hai bản sao riêng `bankdrair7121` và `bankdrair7122` của cùng nguồn 23.161.000 giao dịch chạy `spark_memory gold --large` trên worker 6 GiB, không swap, không OOM. Ngày nghiệp vụ 18/12/2026, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam.
+
+| Thời gian (giây) | Trước | Sau |
+| --- | ---: | ---: |
+| Đối soát AML trong DAG | 38,18 | 33,82 |
+| Đối soát Fraud trong DAG | 33,19 | 32,37 |
+| 36 phép kiểm tra trong DAG | 124,31 | 117,33 |
+| Task Airflow gồm khởi động Spark | 129,50 | 122,38 |
+| E2E | 956,38 | 991,49 |
+| 36 phép kiểm tra toàn lịch sử sau E2E | 325,47 | 356,35 |
+
+Task giảm 5,50% trong cặp này. E2E tăng 35,11 giây, riêng Bronze tăng 41,65 giây. Đối soát lịch sử tăng 30,88 giây, trong đó kiểm tra giao dịch online tăng 22,66 giây. Mỗi lượt hoàn tất 8 DAG, 47 task không retry, đạt 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát ở cả hai phạm vi. Kiểm thử Spark bổ sung gồm khóa ghép NULL, khóa thiếu hoặc trùng, đổi vị trí NULL, sai tiền và khóa ngoại không hợp lệ.
