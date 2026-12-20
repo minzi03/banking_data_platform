@@ -472,3 +472,34 @@ class TestCase6MissingSnapshotFailsLoud:
         no_validation = {"target": {"catalog": "lakehouse", "schema": "gold", "table": "x"}}
         gold_job.assert_source_snapshots(spark, no_validation, self.MISSING_COB_DT, logger)
         gold_job.assert_non_empty(empty_df, no_validation, self.MISSING_COB_DT, logger)
+
+
+def test_snapshot_counts_keep_null_and_latest_version_semantics(spark):
+    # Isolate these views from the module-scoped full snapshot fixture.
+    session = spark.newSession()
+    session.conf.set("spark.sql.session.timeZone", "UTC")
+    session.sql("""CREATE TEMP VIEW dim_customer AS
+        SELECT 1 customer_id, 'sk' customer_sk, DATE '2025-01-01' effective_from, DATE '9999-12-31' effective_to""")
+    session.sql("""CREATE TEMP VIEW fact_txn_account AS SELECT * FROM VALUES
+        (1,1,TIMESTAMP '2025-12-10 11:00:00',100.00,'C',DATE '2025-12-30'),
+        (1,1,TIMESTAMP '2025-12-10 11:00:00', 20.00,'D',DATE '2025-12-31'),
+        (2,1,TIMESTAMP '2025-11-30 17:00:00', 30.00,'C',DATE '2025-12-31'),
+        (3,1,TIMESTAMP '2025-12-31 17:00:00', 50.00,'D',DATE '2025-12-31'),
+        (NULL,1,TIMESTAMP '2025-12-14 12:00:00', 4.00,'C',DATE '2025-12-31')
+        AS t(txn_id,customer_id,txn_date,txn_amount,debit_credit,cob_dt)""")
+    session.sql("""CREATE TEMP VIEW fact_card_txn AS
+        SELECT txn_id, 1 customer_id, TIMESTAMP '2025-12-20 10:00:00' txn_date, txn_amount, txn_type, status, cob_dt
+        FROM VALUES
+        (1,10.00,'PURCHASE','SUCCESS',DATE '2025-12-30'),
+        (1,10.00,'PURCHASE','FAILED',DATE '2025-12-31'),
+        (2,15.00,'REFUND','SUCCESS',DATE '2025-12-31'),
+        (2,15.00,'REFUND','FAILED',DATE '2026-01-01'),
+        (NULL,6.00,'PURCHASE','SUCCESS',DATE '2025-12-31')
+        AS t(txn_id,txn_amount,txn_type,status,cob_dt)""")
+    summary = one(run_gold(session, "customer_transaction_summary.yml"), 1)
+    assert (summary.acct_credit_count_30d, summary.acct_debit_count_30d) == (1, 1)
+    assert (summary.acct_txn_count_30d, summary.card_txn_count_30d) == (2, 1)
+    # NULL IDs are absent from counts but their amounts still contribute.
+    assert summary.total_txn_amount_30d == Decimal("60.00")
+    rfm = one(run_gold(session, "rfm_segment.yml"), 1)
+    assert (rfm.frequency, rfm.monetary) == (3, Decimal("60.00"))

@@ -68,6 +68,8 @@ sql: |
   -- Fact tables are full snapshots. Pick the latest copy of each transaction
   -- as of cob_dt before applying the business-date lookback; otherwise a txn
   -- present in two snapshots is counted twice.
+  -- snapshot_rn = 1 giữ tối đa một dòng mỗi txn_id trên từng kênh.
+  -- COUNT(txn_id) vẫn bỏ qua NULL khi tính tần suất.
   acct_snapshot AS (
       SELECT f.*, ROW_NUMBER() OVER (PARTITION BY txn_id ORDER BY cob_dt DESC) AS snapshot_rn
       FROM lakehouse.silver.fact_txn_account f
@@ -76,7 +78,7 @@ sql: |
   acct_txn AS (
       SELECT
           customer_id,
-          COUNT(DISTINCT txn_id) AS acct_txn_count,
+          COUNT(txn_id) AS acct_txn_count,
           COALESCE(SUM(ABS(txn_amount)), 0) AS acct_txn_amount,
           MAX(txn_date) AS acct_last_txn_date
       FROM acct_snapshot
@@ -93,7 +95,7 @@ sql: |
   card_txn AS (
       SELECT
           customer_id,
-          COUNT(DISTINCT txn_id) AS card_txn_count,
+          COUNT(txn_id) AS card_txn_count,
           COALESCE(SUM(CASE WHEN txn_type NOT IN ('REFUND','REVERSAL') THEN txn_amount ELSE 0 END), 0) AS card_txn_amount,
           MAX(txn_date) AS card_last_txn_date
       FROM card_snapshot

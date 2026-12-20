@@ -44,6 +44,8 @@ validation:
     - silver.fact_card_txn
 
 sql: |
+  -- Mỗi kênh có tối đa một dòng mỗi txn_id sau khi lọc snapshot_rn = 1.
+  -- COUNT trên txn_id và CASE vẫn bỏ qua NULL.
   WITH acct_snapshot AS (
       SELECT f.*, ROW_NUMBER() OVER (PARTITION BY txn_id ORDER BY cob_dt DESC) AS snapshot_rn
       FROM lakehouse.silver.fact_txn_account f
@@ -52,10 +54,10 @@ sql: |
   acct_txn AS (
       SELECT
           customer_id,
-          COUNT(DISTINCT txn_id) AS acct_txn_count_30d,
+          COUNT(txn_id) AS acct_txn_count_30d,
           COALESCE(SUM(ABS(txn_amount)), 0) AS acct_txn_amount_30d,
-          COUNT(DISTINCT CASE WHEN debit_credit = 'C' THEN txn_id END) AS acct_credit_count_30d,
-          COUNT(DISTINCT CASE WHEN debit_credit = 'D' THEN txn_id END) AS acct_debit_count_30d,
+          COUNT(CASE WHEN debit_credit = 'C' THEN txn_id END) AS acct_credit_count_30d,
+          COUNT(CASE WHEN debit_credit = 'D' THEN txn_id END) AS acct_debit_count_30d,
           MAX(txn_date) AS last_acct_txn_date
       FROM acct_snapshot
       WHERE snapshot_rn = 1
@@ -71,7 +73,7 @@ sql: |
   card_txn AS (
       SELECT
           customer_id,
-          COUNT(DISTINCT txn_id) AS card_txn_count_30d,
+          COUNT(txn_id) AS card_txn_count_30d,
           COALESCE(SUM(CASE WHEN txn_type NOT IN ('REFUND','REVERSAL') THEN txn_amount ELSE 0 END), 0) AS card_txn_amount_30d,
           MAX(txn_date) AS last_card_txn_date
       FROM card_snapshot

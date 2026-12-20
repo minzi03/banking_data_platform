@@ -133,3 +133,18 @@ Dùng cùng Spark worker 6 GiB không swap, `local[2]`, driver 1536 MiB và 64 p
 So sánh lượt đối chứng Phase 7.10 (`bankdrair7101`) và bản sao mới (`bankdrair7112`) cùng cấu hình `spark_memory gold --large`, cache hai bảng tổng hợp tắt. Gold giảm từ 393,75 xuống 384,05 giây, nhưng **E2E tăng từ 981,35 lên 1.025,64 giây** (+4,51%). Đây là một cặp chạy khác thời điểm. Kết luận tăng tốc giới hạn ở hai truy vấn đã đo luân phiên.
 
 Hai lượt đều hoàn tất 8 DAG, 47 task không retry, không OOM hay swap. Đạt 34/34 contract gốc với 173 phép kiểm tra và 36/36 đối soát toàn lịch sử, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam. Trino `gold_layout --summaries` xác nhận schema, số dòng và checksum toàn cột trùng khớp cho AML, Fraud, Churn và hai bảng tổng hợp của Phase 7.10.
+
+## Phase 7.15 – Đếm sau khi chọn phiên bản giao dịch
+
+Trong `customer_transaction_summary` và `rfm_segment`, mỗi kênh chọn một phiên bản bằng `ROW_NUMBER() OVER (PARTITION BY txn_id ORDER BY cob_dt DESC)` rồi lọc `snapshot_rn = 1`. Lúc đếm theo khách hàng, mỗi mã giao dịch còn tối đa một lần trong từng kênh. Vì vậy dùng `COUNT(txn_id)` và `COUNT(CASE ... THEN txn_id END)` cho hai chiều ghi có, ghi nợ. Cả hai cách vẫn loại mã NULL khỏi số đếm. Không đẩy bộ lọc ngày nghiệp vụ hay trạng thái thẻ lên trước bước chọn phiên bản.
+
+[Kiểm thử Spark](../tests/gold/test_gold_fanout_regression.py) có mã NULL, tài khoản đổi chiều, thẻ đổi trạng thái, hoàn tiền, phiên bản tương lai và giao dịch tại biên ngày ICT. Trên cùng bản sao 23.161.000 giao dịch, chạy nóng SQL cũ và mới một lần mỗi bản rồi đo bốn cặp đảo thứ tự. Tính từ lúc gọi Spark SQL đến khi thu đủ kết quả, không ghi Iceberg.
+
+| SQL | Trung vị cũ | Trung vị mới | Cặp nhanh hơn | CPU task trung vị cũ → mới |
+| --- | ---: | ---: | ---: | ---: |
+| Tổng hợp giao dịch khách hàng | 21,97 s | 21,14 s | 4/4 | 37,04 → 35,09 s |
+| RFM | 21,77 s | 20,38 s | 3/4 | 36,44 → 33,31 s |
+
+Schema kết quả SQL và toàn bộ giá trị của 10.000 dòng mỗi bảng trùng nhau giữa hai phiên bản. Sau E2E, so sánh từng cột đã ghi với SQL cũ cũng khớp. Có chênh lệch kiểu từ trước giữa kết quả Spark và bảng Iceberg hiện hữu. Một số số đếm của bảng tổng hợp là BIGINT trong SQL nhưng lưu INT. Các tổng tiền DECIMAL(28–30,2) lưu DECIMAL(18,2). Chưa thay đổi kiểu lưu trữ. Kết quả trên chỉ xác minh giá trị trong bộ dữ liệu thử.
+
+Đối chứng `bankdrair7132` và lượt mới `bankdrair7152` cùng dùng `spark_memory gold --large`, không có ba index thử nghiệm Phase 7.14. Worker Spark 6 GiB, không OOM hay swap. Ngày chốt 18/12/2026, SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam. Gold giảm từ 356,81 xuống 330,38 giây, E2E từ 1.024,39 xuống 941,03 giây. CPU toàn worker tăng từ 3.130 lên 3.875 giây. Hai lượt chạy khác thời điểm nên chỉ dùng phép đo ghép cặp để kết luận về SQL. Cả hai hoàn tất 8 DAG, 47 task không retry, 34/34 contract gốc (173 phép kiểm tra), 36/36 đối soát trong DAG và 36/36 đối soát lịch sử.
