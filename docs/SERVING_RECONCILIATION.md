@@ -108,3 +108,41 @@ Hai bản sao riêng `bankdrair7121` và `bankdrair7122` của cùng nguồn 23.
 | 36 phép kiểm tra toàn lịch sử sau E2E | 325,47 | 356,35 |
 
 Task giảm 5,50% trong cặp này. E2E tăng 35,11 giây, riêng Bronze tăng 41,65 giây. Đối soát lịch sử tăng 30,88 giây, trong đó kiểm tra giao dịch online tăng 22,66 giây. Mỗi lượt hoàn tất 8 DAG, 47 task không retry, đạt 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát ở cả hai phạm vi. Kiểm thử Spark bổ sung gồm khóa ghép NULL, khóa thiếu hoặc trùng, đổi vị trí NULL, sai tiền và khóa ngoại không hợp lệ.
+
+## Phase 7.13 – Lọc khoảng thời gian tại PostgreSQL
+
+Hai phép kiểm tra `transactions` và `money_buckets` đọc cột PostgreSQL kiểu `timestamp without time zone` lưu giờ UTC. Với ngày nghiệp vụ Việt Nam từ ngày đầu đến hết ngày cuối, cận dưới là 00:00 ngày đầu trừ 7 giờ, cận trên là 00:00 ngày kế sau ngày cuối trừ 7 giờ. Truy vấn lấy cả cận dưới và loại cận trên. Việc chuyển sang ngày ICT trong cột kết quả `cob_dt` vẫn giữ nguyên.
+
+Ví dụ ngày 18/12/2026, giờ UTC từ 17:00 ngày 17/12 đến trước 17:00 ngày 18/12:
+
+```sql
+WHERE txn_date >= DATE '2026-12-18' - INTERVAL '7 hours'
+  AND txn_date < (DATE '2026-12-18' + 1) - INTERVAL '7 hours'
+```
+
+### Kiểm chứng cùng bản sao
+
+Trên lab `bankdrair7132`, so sánh hai điều kiện bằng `IS DISTINCT FROM` cho từng dòng, sau đó đối chiếu số lượng và tổng tiền theo nhóm của từng nguồn. Không có sai khác ở ngày cuối (12.000 giao dịch tài khoản, 6.000 thẻ, 5.000 online) và toàn kỳ 10/10/2025–18/12/2026 (23.161.000 giao dịch). Kiểm tra riêng trên PostgreSQL với NULL, đúng hai cận, trước mỗi cận một micro giây, qua ngày nhuận và qua năm.
+
+Dùng `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON)` cho sáu truy vấn nguồn theo ngày. Mỗi phiên bản chạy nóng một lần, tiếp theo bốn cặp luân phiên thứ tự. Bảng ghi trung vị tổng thời gian thực thi của sáu câu SQL mỗi lượt, chưa gồm JDBC hay Spark.
+
+| Cấu hình lab | Cộng 7 giờ rồi ép ngày trên từng dòng | So sánh trực tiếp cột UTC |
+| --- | ---: | ---: |
+| Index sẵn có | 5.449,56 ms | 2.538,29 ms |
+| Thêm ba B-tree đơn cột thời gian sau E2E | 5.791,66 ms | 23,67 ms |
+
+Với index sẵn có, PostgreSQL chuyển từ quét tuần tự sang dùng index ghép. Phiên bản mới nhanh hơn trong 4/4 cặp nhưng dao động từ 496 đến 4.896 ms. Ba index thử nghiệm cho kế hoạch bitmap, chiếm thêm 208,39 MiB và mất 11,15 giây để tạo. Chỉ thử sau E2E trên bản sao đã dừng ghi. Chưa đo chi phí duy trì index khi ghi dữ liệu nên không đưa DDL này vào stack chính.
+
+### Airflow và kiểm tra lịch sử
+
+So với lượt `bankdrair7122` của Phase 7.12, dùng cùng nguồn, `spark_memory gold --large`, worker Spark 6 GiB, không swap, không OOM. Mốc SLA lịch sử là 09:00 ngày 19/12/2026 giờ Việt Nam cho ngày nghiệp vụ 18/12/2026.
+
+| Thời gian (giây) | Trước | Sau |
+| --- | ---: | ---: |
+| Sáu kiểm tra giao dịch và tiền trong DAG | 27,34 | 20,65 |
+| Toàn task đối soát của DAG | 122,38 | 122,92 |
+| E2E | 991,49 | 1.024,39 |
+| Sáu kiểm tra giao dịch và tiền toàn lịch sử | 226,59 | 207,81 |
+| Toàn bộ đối soát lịch sử sau E2E | 356,35 | 365,55 |
+
+Sáu kiểm tra mục tiêu trong DAG giảm 24,47%. Tổng E2E tăng 32,90 giây trong cặp chạy khác thời điểm. Cả hai lượt hoàn tất 8 DAG, 47 task không retry, 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát ở cả hai phạm vi.

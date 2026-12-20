@@ -198,3 +198,37 @@ def test_spark_detects_compensating_amounts_missing_keys_and_overlap():
         assert history(hist, "id")["overlap"] == 2
     finally:
         spark.stop()
+
+
+@pytest.mark.parametrize(
+    "start,end", [("2026-12-18", "2026-12-18"), ("2024-02-29", "2024-03-01"), ("2025-12-31", "2026-01-01")]
+)
+def test_source_window_uses_utc_midnights_for_ict_days(controls, start, end):
+    assert controls.source_window("txn_date", start, end) == (
+        f"txn_date >= date '{start}' - interval '7 hours' and txn_date < (date '{end}' + 1) - interval '7 hours'"
+    )
+
+
+def test_source_window_rejects_invalid_inputs(controls):
+    day = "2026-12-18"
+    with pytest.raises(ValueError, match="identifier"):
+        controls.source_window("txn_date::date", day, day)
+    with pytest.raises(ValueError, match="start"):
+        controls.source_window("txn_date", "2026-12-19", day)
+    with pytest.raises(ValueError):
+        controls.source_window("txn_date", day, "2026-02-29")
+
+
+@pytest.mark.parametrize("name", ["account", "card", "online"])
+def test_postgres_controls_use_identical_time_range(controls, name, monkeypatch):
+    cfg = yaml.safe_load(controls.CONFIG.read_text(encoding="utf8"))["transactions"][name]
+    start, end = "2025-10-10", "2026-12-18"
+    window = controls.source_window(cfg["event"], start, end)
+    jdbc = MagicMock(side_effect=RuntimeError("stop at JDBC"))
+    monkeypatch.setattr(controls, "jdbc", jdbc)
+    for fn in (controls.transactions, controls.money_buckets):
+        with pytest.raises(RuntimeError, match="stop at JDBC"):
+            fn(None, cfg, start, end)
+        query = jdbc.call_args.args[1]
+        assert "where " + window in query
+    assert f"({cfg['event']} + interval '7 hours')::date as cob_dt" in jdbc.call_args_list[0].args[1]

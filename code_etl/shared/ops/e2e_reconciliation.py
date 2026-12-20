@@ -166,6 +166,16 @@ def add_fk(spark, df, dimensions):
     return df
 
 
+def source_window(event, start, end):
+    """Inclusive ICT days over PostgreSQL TIMESTAMP columns stored in UTC."""
+    event = ident(event)
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if first > last:
+        raise ValueError("Expected start <= end")
+    # Shift the two midnight boundaries instead of casting every source row.
+    return f"{event} >= date '{first}' - interval '7 hours' and {event} < (date '{last}' + 1) - interval '7 hours'"
+
+
 def transactions(spark, cfg, start, end):
     source = ".".join(ident(v) for v in cfg["source"].split("."))
     key, event, amount = [ident(cfg[x]) for x in ("key", "event", "amount")]
@@ -173,7 +183,9 @@ def transactions(spark, cfg, start, end):
     dayexpr = f"({event} + interval '7 hours')::date"
     bounds = f"between date '{start}' and date '{end}'"
     pg = jdbc(
-        spark, f"select {key},{amount},{','.join(columns)},{dayexpr} as cob_dt from {source} where {dayexpr} {bounds}"
+        spark,
+        f"select {key},{amount},{','.join(columns)},{dayexpr} as cob_dt from {source} "
+        f"where {source_window(event, start, end)}",
     )
     bronze = spark.table("lakehouse.bronze." + cfg["bronze"]).where("cob_dt " + bounds)
     silver = spark.table("lakehouse.silver." + cfg["silver"]).where("cob_dt " + bounds)
@@ -195,7 +207,7 @@ def money_buckets(spark, cfg, start, end):
     bounds = f"between date '{start}' and date '{end}'"
     query = f"""select {currency} as unit,cast({control} as varchar) as kind,count(*) as n,
         cast(sum({amount}) as decimal(38,2)) as total from {source}
-        where ({event}+interval '7 hours')::date {bounds} group by 1,2"""
+        where {source_window(event, start, end)} group by 1,2"""
 
     def buckets(df):
         if len(df) > 500:
