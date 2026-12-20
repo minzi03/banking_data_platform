@@ -247,6 +247,18 @@ def run_gold_job(spark, config: dict, cob_dt: str, logger):
         publish(spark, result_df, target, config, cob_dt, job_type, logger, None)
 
 
+def creation_frame(result_df, config):
+    """Match DDL when Spark aggregates widen numeric types. Never cast live rows."""
+    types = config["target"].get("creation_types")
+    if not types:
+        return result_df
+    missing = set(types) - set(result_df.columns)
+    if missing:
+        raise ValueError(f"Missing columns for table creation: {sorted(missing)}")
+    empty = result_df.limit(0)
+    return empty.withColumns({name: empty[name].cast(dtype) for name, dtype in types.items()})
+
+
 def publish(spark, result_df, target, config, cob_dt, job_type, logger, parts):
     assert_non_empty(result_df, config, cob_dt, logger)
 
@@ -254,8 +266,8 @@ def publish(spark, result_df, target, config, cob_dt, job_type, logger, parts):
     # create a missing table with overwritePartitions(); it resolves the target
     # relation before the write and fails with TABLE_OR_VIEW_NOT_FOUND.
     if not table_exists(spark, target):
-        logger.warning(f"[{job_type}] Target table {target} does not exist; creating from result schema")
-        create_iceberg_table_if_not_exists(result_df, target, logger)
+        logger.warning(f"[{job_type}] Target table {target} does not exist; creating before first write")
+        create_iceberg_table_if_not_exists(creation_frame(result_df, config), target, logger)
     else:
         # Gold chỉ publish khi schema ổn định: BREAKING → dừng trước khi ghi,
         # ADDITIVE (cột mới, nâng kiểu hợp lệ) → ALTER bảng rồi ghi.

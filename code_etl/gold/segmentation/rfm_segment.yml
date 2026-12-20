@@ -40,6 +40,9 @@ target:
   catalog: lakehouse
   schema: gold
   table: rfm_segment
+  # Chỉ dùng cho schema khởi tạo, giữ kết quả tính toán ở độ chính xác gốc.
+  creation_types:
+    monetary: DECIMAL(18,2)
 
 upstream_flags:
   - silver.dim_customer

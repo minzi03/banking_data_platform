@@ -503,3 +503,17 @@ def test_snapshot_counts_keep_null_and_latest_version_semantics(spark):
     assert summary.total_txn_amount_30d == Decimal("60.00")
     rfm = one(run_gold(session, "rfm_segment.yml"), 1)
     assert (rfm.frequency, rfm.monetary) == (3, Decimal("60.00"))
+
+
+@pytest.mark.parametrize("name", ["customer_transaction_summary", "rfm_segment"])
+def test_aggregate_creation_schema_matches_iceberg_ddl(spark, silver_tables, name):
+    import runpy
+
+    ddl = runpy.run_path(str(PROJECT_ROOT / "governance/ddl_schema.py"))
+    config = yaml.safe_load(next(GOLD_DIR.glob(f"*/{name}.yml")).read_text(encoding="utf-8"))
+    frame = run_gold(spark, name + ".yml")
+    template = _load_gold_job_module().creation_frame(frame, config)
+    assert template.columns == frame.columns
+    assert template.take(1) == []
+    types = {key: ddl["normalize_type"](dtype) for key, dtype in template.dtypes}
+    assert types == ddl["declared_schemas"]()["lakehouse.gold." + name]

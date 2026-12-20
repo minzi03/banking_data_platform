@@ -26,6 +26,16 @@ target:
   catalog: lakehouse
   schema: gold
   table: customer_transaction_summary
+  # Chỉ dùng để tạo bảng trống theo 03_ddl_gold.sql. Không ép kiểu dữ liệu trước khi ghi.
+  creation_types:
+    acct_txn_count_30d: INT
+    acct_txn_amount_30d: DECIMAL(18,2)
+    acct_credit_count_30d: INT
+    acct_debit_count_30d: INT
+    card_txn_count_30d: INT
+    card_txn_amount_30d: DECIMAL(18,2)
+    total_txn_count_30d: INT
+    total_txn_amount_30d: DECIMAL(18,2)
 
 upstream_flags:
   - silver.dim_customer

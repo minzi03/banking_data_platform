@@ -584,3 +584,28 @@ def test_summary_cache_preserves_publish_and_cleanup(logger, table, enabled, fai
         else:
             frame.persist.assert_not_called()
             frame.unpersist.assert_not_called()
+
+
+def test_creation_types_do_not_cast_live_rows(logger):
+    spark, frame = MagicMock(), MagicMock()
+    frame.columns = ["count_30d", "cob_dt"]
+    config = _config()
+    config["target"]["creation_types"] = {"count_30d": "int"}
+    with (
+        patch.object(gold_job, "table_exists", return_value=False),
+        patch.object(gold_job, "create_iceberg_table_if_not_exists") as create,
+        patch.object(gold_job, "optimize_written_partition"),
+    ):
+        gold_job.publish(spark, frame, "lakehouse.gold.example", config, "2026-12-18", "mart360", logger, None)
+    frame.limit.assert_called_once_with(0)
+    template = frame.limit.return_value.withColumns.return_value
+    create.assert_called_once_with(template, "lakehouse.gold.example", logger)
+    template.writeTo.assert_not_called()
+    frame.writeTo.return_value.overwritePartitions.assert_called_once()
+
+
+def test_creation_types_reject_unknown_column():
+    frame = MagicMock(columns=["amount"])
+    with pytest.raises(ValueError, match="missing_amount"):
+        gold_job.creation_frame(frame, {"target": {"creation_types": {"missing_amount": "decimal(18,2)"}}})
+    frame.limit.assert_not_called()

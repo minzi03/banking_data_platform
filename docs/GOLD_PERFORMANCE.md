@@ -148,3 +148,15 @@ Trong `customer_transaction_summary` và `rfm_segment`, mỗi kênh chọn một
 Schema kết quả SQL và toàn bộ giá trị của 10.000 dòng mỗi bảng trùng nhau giữa hai phiên bản. Sau E2E, so sánh từng cột đã ghi với SQL cũ cũng khớp. Có chênh lệch kiểu từ trước giữa kết quả Spark và bảng Iceberg hiện hữu. Một số số đếm của bảng tổng hợp là BIGINT trong SQL nhưng lưu INT. Các tổng tiền DECIMAL(28–30,2) lưu DECIMAL(18,2). Chưa thay đổi kiểu lưu trữ. Kết quả trên chỉ xác minh giá trị trong bộ dữ liệu thử.
 
 Đối chứng `bankdrair7132` và lượt mới `bankdrair7152` cùng dùng `spark_memory gold --large`, không có ba index thử nghiệm Phase 7.14. Worker Spark 6 GiB, không OOM hay swap. Ngày chốt 18/12/2026, SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam. Gold giảm từ 356,81 xuống 330,38 giây, E2E từ 1.024,39 xuống 941,03 giây. CPU toàn worker tăng từ 3.130 lên 3.875 giây. Hai lượt chạy khác thời điểm nên chỉ dùng phép đo ghép cặp để kết luận về SQL. Cả hai hoàn tất 8 DAG, 47 task không retry, 34/34 contract gốc (173 phép kiểm tra), 36/36 đối soát trong DAG và 36/36 đối soát lịch sử.
+
+## Phase 7.16 – Kiểu số khi tự tạo bảng Gold
+
+Khi bảng chưa tồn tại, Spark từng lấy kiểu của kết quả tổng hợp làm schema Iceberg. So với `docker/init_iceberg/03_ddl_gold.sql`, bảng `customer_transaction_summary` lệch tám cột và `rfm_segment` lệch một cột. Cùng một dữ liệu có thể ghi thành công ở bảng tự tạo nhưng bị từ chối ở bảng khởi tạo bằng DDL.
+
+Hai cấu hình YAML nay khai báo `target.creation_types` cho các cột này. Khi tạo bảng, job chỉ ép kiểu trên khung dữ liệu rỗng để xác định schema. Lúc ghi, job vẫn truyền kết quả gốc với đầy đủ độ chính xác cho Iceberg. Không sửa kiểu các bảng đã tồn tại. Bảng từng tự tạo với kiểu rộng hơn cần được kiểm tra riêng trước khi cân nhắc chuyển đổi.
+
+### Xác minh trong lab
+
+- Spark 3.5.3, `spark.sql.ansi.enabled=false`, `spark.sql.storeAssignmentPolicy=ANSI`. So sánh bảng thử tạo bằng DDL với bảng tạo từ SQL thật của hai mart. Sau sửa, kiểu và thứ tự cột đều trùng.
+- Ghi thành công số đếm 2.147.483.647 và số tiền dương, âm có độ lớn 9.999.999.999.999.999,99. Trước sửa, bảng tự tạo chấp nhận cả số đếm 2.147.483.648 và số tiền có độ lớn 10.000.000.000.000.000,00. Sau sửa, cả năm trường hợp vượt giới hạn đều báo `CAST_OVERFLOW_IN_TABLE_INSERT` và giữ nguyên snapshot cùng giá trị đã ghi.
+- Lượt đầu bị gián đoạn khi Docker dừng ở Silver. Chạy lại từ đầu trên bản sao khác có 23.161.000 giao dịch, worker 6 GiB, không swap hay OOM. Airflow hoàn thành 8 DAG và 47 task trong 920,48 giây. Đạt 34/34 contract gốc (173 phép kiểm tra), 36/36 đối soát trong DAG và 36/36 đối soát lịch sử. Ngày nghiệp vụ 18/12/2026, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam.
