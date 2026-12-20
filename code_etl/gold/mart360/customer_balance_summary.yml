@@ -11,6 +11,9 @@ target:
   catalog: lakehouse
   schema: gold
   table: customer_balance_summary
+  creation_types:
+    aum_total: DECIMAL(18,2)
+    total_account_balance: DECIMAL(18,2)
 
 upstream_flags:
   - silver.dim_customer

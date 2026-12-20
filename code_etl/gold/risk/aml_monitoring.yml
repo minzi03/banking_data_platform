@@ -11,6 +11,9 @@ target:
   catalog: lakehouse
   schema: gold
   table: aml_monitoring
+  creation_types:
+    distinct_states: INT
+    high_risk_locations: INT
 upstream_flags:
   - silver.fact_txn_account
   - silver.dim_customer

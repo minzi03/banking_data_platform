@@ -19,6 +19,12 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_merchant_360
+  creation_types:
+    avg_daily_revenue: DECIMAL(18,2)
+    revenue_90d: DECIMAL(18,2)
+    revenue_growth_30d: DECIMAL(9,4)
+    revenue_last30: DECIMAL(18,2)
+    revenue_prev30: DECIMAL(18,2)
 
 upstream_flags:
   - silver.dim_merchant

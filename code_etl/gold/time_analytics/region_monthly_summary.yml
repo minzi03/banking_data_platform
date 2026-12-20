@@ -34,6 +34,9 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_region_monthly_summary
+  creation_types:
+    avg_txn_amount: DECIMAL(38,2)
+    mom_growth_rate: DECIMAL(18,4)
 
 upstream_flags:
   - silver.fact_online_transaction

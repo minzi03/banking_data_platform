@@ -13,6 +13,13 @@ target:
   catalog: lakehouse
   schema: gold
   table: customer_product_summary
+  creation_types:
+    cnt_casa_active: INT
+    cnt_credit_cards: INT
+    cnt_debit_cards: INT
+    cnt_td_active: INT
+    total_accounts: INT
+    total_cards: INT
 
 upstream_flags:
   - silver.dim_customer

@@ -517,3 +517,45 @@ def test_aggregate_creation_schema_matches_iceberg_ddl(spark, silver_tables, nam
     assert template.take(1) == []
     types = {key: ddl["normalize_type"](dtype) for key, dtype in template.dtypes}
     assert types == ddl["declared_schemas"]()["lakehouse.gold." + name]
+
+
+def test_all_gold_creation_schemas(spark):
+    """Analyze every Gold query against empty upstream views built from the Iceberg DDL."""
+    import runpy
+
+    session = spark.newSession()
+    session.conf.set("spark.sql.session.timeZone", "UTC")
+    ddl = runpy.run_path(str(PROJECT_ROOT / "governance/ddl_schema.py"))
+    declared = ddl["declared_schemas"]()
+    gold = _load_gold_job_module()
+    for table, fields in declared.items():
+        if table.startswith(("lakehouse.silver.", "lakehouse.gold.")):
+            schema = ", ".join(f"`{col}` {dtype}" for col, dtype in fields.items())
+            session.createDataFrame([], schema).createOrReplaceTempView(table.split(".")[-1])
+
+    observed = set()
+    differences = {}
+    for path in sorted(GOLD_DIR.glob("*/*.yml")):
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if "target" not in config:
+            continue
+        table = gold.get_target_table(config)
+        assert table not in observed
+        observed.add(table)
+        frame = run_gold(session, path.name)
+        template = gold.creation_frame(frame, config)
+        assert template.columns == list(declared[table]), table
+        for col, dtype in template.dtypes:
+            actual = ddl["normalize_type"](dtype)
+            expected = declared[table][col]
+            if actual != expected:
+                differences[(table.split(".")[-1], col)] = (actual, expected)
+    assert observed == {t for t in declared if t.startswith("lakehouse.gold.")}
+    # Keep higher-scale averages and floating-point rates until a precision
+    # policy exists. A change on either side must be reviewed explicitly.
+    assert differences == {
+        ("customer_balance_summary", "avg_account_balance"): ("DECIMAL(22,6)", "DECIMAL(18,2)"),
+        ("customer_card_summary", "avg_card_txn_amount_30d"): ("DECIMAL(22,6)", "DECIMAL(18,2)"),
+        ("mart_merchant_360", "cash_flow_cv"): ("DOUBLE", "DECIMAL(9,4)"),
+        ("mart_merchant_daily_summary", "refund_rate"): ("DOUBLE", "DECIMAL(9,4)"),
+    }

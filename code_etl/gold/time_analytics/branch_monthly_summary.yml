@@ -26,6 +26,11 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_branch_monthly_summary
+  creation_types:
+    avg_txn_amount: DECIMAL(18,2)
+    total_credit_amount: DECIMAL(18,2)
+    total_debit_amount: DECIMAL(18,2)
+    total_txn_amount: DECIMAL(18,2)
 
 upstream_flags:
   - silver.dim_branch

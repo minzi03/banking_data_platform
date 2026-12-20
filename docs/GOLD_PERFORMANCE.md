@@ -160,3 +160,20 @@ Hai cấu hình YAML nay khai báo `target.creation_types` cho các cột này. 
 - Spark 3.5.3, `spark.sql.ansi.enabled=false`, `spark.sql.storeAssignmentPolicy=ANSI`. So sánh bảng thử tạo bằng DDL với bảng tạo từ SQL thật của hai mart. Sau sửa, kiểu và thứ tự cột đều trùng.
 - Ghi thành công số đếm 2.147.483.647 và số tiền dương, âm có độ lớn 9.999.999.999.999.999,99. Trước sửa, bảng tự tạo chấp nhận cả số đếm 2.147.483.648 và số tiền có độ lớn 10.000.000.000.000.000,00. Sau sửa, cả năm trường hợp vượt giới hạn đều báo `CAST_OVERFLOW_IN_TABLE_INSERT` và giữ nguyên snapshot cùng giá trị đã ghi.
 - Lượt đầu bị gián đoạn khi Docker dừng ở Silver. Chạy lại từ đầu trên bản sao khác có 23.161.000 giao dịch, worker 6 GiB, không swap hay OOM. Airflow hoàn thành 8 DAG và 47 task trong 920,48 giây. Đạt 34/34 contract gốc (173 phép kiểm tra), 36/36 đối soát trong DAG và 36/36 đối soát lịch sử. Ngày nghiệp vụ 18/12/2026, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam.
+
+## Phase 7.17 – Kiểm tra schema khởi tạo của 19 mart Gold
+
+Phân tích SQL bằng Spark trên bản sao 23.161.000 giao dịch và tạo các bảng Iceberg trống trong namespace riêng. Trước thay đổi, 11 mart có 52 cột lệch kiểu so với DDL. Đã khai báo `target.creation_types` cho 48 cột số nguyên hoặc số thập phân giữ nguyên số chữ số sau dấu phẩy. Không ép kiểu trên dữ liệu đầu vào, không sửa bảng hiện hữu. Khi giá trị vượt miền lưu trữ, cần xử lý lỗi ghi theo chính sách ANSI như Phase 7.16.
+
+Sau thay đổi, tên và thứ tự cột khớp ở cả 19 mart. 15 mart khớp toàn bộ kiểu. Bốn cột còn lại giữ kiểu của SQL khi tự khởi tạo để tránh tự quyết định quy tắc làm tròn. [Kiểm thử hồi quy](../tests/gold/test_gold_fanout_regression.py) phân tích các truy vấn trên view rỗng dựng từ DDL và kiểm tra chính xác bốn khác biệt này.
+
+| Cột | Kiểu kết quả | Kiểu DDL | Số giá trị thay đổi khi chuyển sang DDL rồi chuyển ngược |
+| --- | --- | --- | ---: |
+| customer_balance_summary.avg_account_balance | DECIMAL(22,6) | DECIMAL(18,2) | 1.765 / 10.000 |
+| customer_card_summary.avg_card_txn_amount_30d | DECIMAL(22,6) | DECIMAL(18,2) | 3.557 / 10.000 |
+| mart_merchant_360.cash_flow_cv | DOUBLE | DECIMAL(9,4) | 0 / 2.000 |
+| mart_merchant_daily_summary.refund_rate | DOUBLE | DECIMAL(9,4) | 0 / 2.674 |
+
+Đối chiếu hai cột trung bình theo customer_id với bảng Iceberg đã ghi từ DDL trong lab cho cùng số dòng khác biệt. Cả hai khớp hoàn toàn khi đưa kết quả SQL về hai chữ số thập phân. Đây là khác biệt có sẵn giữa cách tính và cách lưu. Không thay đổi hợp đồng hoặc di chuyển dữ liệu trong thử nghiệm. Cần xác định yêu cầu lưu trữ hai hay sáu chữ số trước khi thống nhất hai cách khởi tạo.
+
+Airflow E2E hoàn tất 8 DAG, 47 task trong 901,58 giây trên worker Spark 6 GiB không swap, không OOM. Đạt 34/34 contract gốc (173 phép kiểm tra) và 36/36 đối soát ở cả hai phạm vi. Các kiểm tra này không phát hiện chênh lệch dưới 0,01 của hai giá trị trung bình. Ngày nghiệp vụ 18/12/2026, mốc SLA mô phỏng 09:00 ngày 19/12/2026 giờ Việt Nam.

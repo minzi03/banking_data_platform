@@ -21,6 +21,11 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_merchant_ranking
+  creation_types:
+    pop_growth_rate: DECIMAL(9,4)
+    prev_revenue: DECIMAL(18,2)
+    rank_in_mcc: BIGINT
+    revenue: DECIMAL(18,2)
 
 upstream_flags:
   - silver.fact_online_transaction

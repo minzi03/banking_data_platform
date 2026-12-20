@@ -26,6 +26,9 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_merchant_daily_summary
+  creation_types:
+    avg_txn_amount: DECIMAL(18,2)
+    gross_amount: DECIMAL(18,2)
 
 upstream_flags:
   - silver.fact_online_transaction

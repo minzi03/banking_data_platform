@@ -37,6 +37,20 @@ target:
   catalog: lakehouse
   schema: gold
   table: mart_customer_360
+  creation_types:
+    aum_total: DECIMAL(18,2)
+    digital_channel_count_30d: INT
+    digital_device_count_30d: INT
+    digital_txn_amount_30d: DECIMAL(18,2)
+    digital_txn_count_30d: INT
+    interaction_count_90d: INT
+    total_accounts: INT
+    total_cards: INT
+    total_deposit_balance: DECIMAL(18,2)
+    total_loan_outstanding: DECIMAL(18,2)
+    total_loans: INT
+    txn_amount_30d: DECIMAL(18,2)
+    txn_count_30d: INT
 
 upstream_flags:
   - silver.dim_customer
